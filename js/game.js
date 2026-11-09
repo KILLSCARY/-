@@ -12,6 +12,7 @@ import { StoryStage } from "./story-stage.js";
 import { ChapterScene } from "./chapter-scene.js";
 import { PerfHud } from "./perf.js";
 import { FramePacer, FrameMeter } from "./frame-timing.js";
+import { RenderScene } from "./render-scene.js";
 import { CardGirls } from "./cards.js";
 import { Hecklers } from "./hecklers.js";
 import { prize } from "./prize.js";
@@ -315,8 +316,14 @@ class Game {
         this.clock = new THREE.Clock();
         this.pacer = new FramePacer();
         this.frameMeter = new FrameMeter();
-        this.tick = this.loop.bind(this);
-        this.loop();
+        this.tick = (now) => { this.frameRequest = null; this.loop(now); };
+        // Перезапускаем остановленный цикл только при смене экрана/окна.
+        // HUD и анимации интерфейса не требуют собственного игрового кадра.
+        this.screenObserver = new MutationObserver(() => this.wakeLoop());
+        for (const el of document.querySelectorAll(".screen, .modal, .view, #gorilla-guide, #case-open")) {
+            this.screenObserver.observe(el, { attributes: true, attributeFilter: ["hidden"] });
+        }
+        this.wakeLoop();
     }
 
     setupScene() {
@@ -335,7 +342,7 @@ class Game {
         setModelAnisotropy(Math.min(this.tier.aniso || 1, this.renderer.capabilities.getMaxAnisotropy())); // до загрузки моделей
         setKtx2Renderer(this.renderer); // какие сжатые форматы умеет видеокарта — для HD-текстур в KTX2
 
-        this.scene = new THREE.Scene();
+        this.scene = new RenderScene();
         // небо — картинка во весь экран (градиент, звёзды, луна; перерисовывается под размер экрана в onResize),
         // туман вдали — цвета горизонта (SKY)
         this.scene.background = new THREE.Color(SKY.color);
@@ -414,6 +421,7 @@ class Game {
         this.hudCoin = null; // куда летят монеты — пересчитать под новый размер
         if (this.sceneCovered()) this.render(); // смена размера стирает холст — последний кадр рисуем заново
         this.stillDrawn = false; // и замершую картинку паузы/итога — тоже
+        this.wakeLoop();
     }
 
     // Небо под пропорции экрана (иначе луна вытянется в овал): градиент, звёзды, луна с ореолом. Звёзды — одни и те же
@@ -1236,7 +1244,14 @@ class Game {
         document.addEventListener("pointerdown", (e) => { if (!e.target.closest("button")) tap(); });
         document.addEventListener("contextmenu", (e) => e.preventDefault());
 
-        document.addEventListener("visibilitychange", () => { if (document.hidden) this.pause(); });
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                this.pause();
+                cancelAnimationFrame(this.frameRequest);
+                this.frameRequest = null;
+            } else this.wakeLoop();
+        });
+        window.addEventListener("pageshow", () => this.wakeLoop());
 
         // музыка меню — с первого касания: раньше браузер звук не даст
         const wake = () => {
@@ -1382,8 +1397,18 @@ class Game {
 
     // ---- кадр ----------------------------------------------------------------------------
 
+    wakeLoop() {
+        if (!this.tick || this.frameRequest != null || document.hidden) return;
+        // Пауза не входит в игровое время и замер FPS.
+        this.clock.getDelta();
+        this.pacer.reset();
+        this.frameMeter.reset();
+        this.dtS = 0;
+        this.stillDrawn = false;
+        this.frameRequest = requestAnimationFrame(this.tick);
+    }
+
     loop(now = performance.now()) {
-        requestAnimationFrame(this.tick);
         // В фоне не прогреваем модели и не обновляем сцену. После возврата нет накопленного dt.
         if (document.hidden || this.sceneCovered()) {
             this.clock.getDelta();
@@ -1391,8 +1416,13 @@ class Game {
             this.frameMeter.reset();
             return;
         }
-        if (this.world.warmQueue.length && now - (this.lastWarm || 0) > 400) this.warmUp();
-        if (!this.pacer.ready(now, this.frameBudget())) return;
+        const still = this.state === "paused" || this.menuModal() || (this.state === "over" && !this.arrest && this.t - (this.overAt || 0) > 3);
+        if (still && this.stillDrawn) return;
+        // Пауза и закрытая сцена обходятся без бесконечных пустых RAF.
+        // Отложенную компиляцию моделей оставляем для живой сцены.
+        if (!still) this.frameRequest = requestAnimationFrame(this.tick);
+        if (!still && this.world.warmQueue.length && now - (this.lastWarm || 0) > 400) this.warmUp();
+        if (!still && !this.pacer.ready(now, this.frameBudget())) return;
         // шаг времени сглажен: таймер телефона «гуляет» на ±2–4 мс, и без сглаживания дорога едет рывками.
         // Настоящий провал кадра (шаг заметно длиннее обычного) не сглаживаем — иначе мир «отстанет»
         const raw = Math.min(this.clock.getDelta(), 0.05);
@@ -1418,8 +1448,6 @@ class Game {
         // пауза, окно поверх меню и итог забега (после падения) — картинка стоит: рисуем один кадр и дальше не перерисовываем
         // (раньше рисовали те же кадры 12 раз в секунду — расход батареи и нагрев впустую)
         if (this.state === "menu" && this.world.windLines?.visible) this.world.blowWind(null); // вышли из забега посреди порыва: штрихи ветра застывали над меню
-        const still = this.state === "paused" || this.menuModal() || (this.state === "over" && !this.arrest && this.t - (this.overAt || 0) > 3);
-        if (still && this.stillDrawn) return;
         this.stillDrawn = still;
 
         // тепловой ограничитель: телефон долго держит 60 кадров — греется и сам начинает тормозить. После HEAT_AFTER с
@@ -1801,9 +1829,9 @@ class Game {
     }
 
     // Выбранная частота не зависит от качества; реальный предел задают экран и браузер.
-    // По умолчанию: телефон — 60 (120 кадров сильно греют), компьютер — до 120 (не тянет — measureFps вернёт 60)
+    // 60 FPS по умолчанию оставляют запас CPU; 30 и до 120 — явный выбор игрока.
     frameRate() {
-        return this.settings.frameRate === 60 || this.settings.frameRate === 120 ? this.settings.frameRate : this.mobile ? 60 : 120;
+        return [30, 60, 120].includes(this.settings.frameRate) ? this.settings.frameRate : 60;
     }
 
     // До 120 FPS в активной игре; меню и неподвижные экраны берегут батарею.
@@ -1813,7 +1841,7 @@ class Game {
         if (this.state === "fight" || this.state === "playing" || this.state === "countdown" || this.state === "bossintro" || (this.state === "storyintro" && (this.phoneScene || this.chapterScene))) return 1000 / active;
         if (this.state === "over" && this.t - this.overAt < 0.7) return 1000 / active;
         if (this.state === "over" && this.arrest && this.arrest.t < (this.arrest.scene ? CATCH_END + 1 : 2.8)) return 1000 / active;
-        if (this.state === "menu" && this.hub?.current === "run") return 1000 / this.tier.fps[1];
+        if (this.state === "menu" && this.hub?.current === "run") return 1000 / Math.min(active, this.tier.fps[1]);
         return 1000 / 12;
     }
 

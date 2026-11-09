@@ -2231,20 +2231,20 @@ export class World {
 
     // сидит на баке и трёт трусы: кисти ходят навстречу друг другу, поверх клипа sit
     rubPants(o, t, weak) {
-        const u = o.userData, { pants, bones: b } = u.rub, A = this._rubA ||= { c: new THREE.Vector3(), f: new THREE.Vector3(), l: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), L: new THREE.Vector3(), R: new THREE.Vector3(), p: new THREE.Vector3() };
+        const u = o.userData, { pants, bones: b } = u.rub, A = this._rubA ||= { c: new THREE.Vector3(), f: new THREE.Vector3(), l: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), L: new THREE.Vector3(), R: new THREE.Vector3(), p: new THREE.Vector3(), back: new THREE.Vector3(), neck: new THREE.Vector3(), look: new THREE.Vector3(), pole: new THREE.Vector3() };
         u.rig.updateMatrixWorld(true);
         u.rig.getWorldDirection(A.f);
         A.f.y = 0; A.f.normalize();
         A.l.crossVectors(A.up, A.f).normalize();
         // клип sit сгорблен: голова падала на руки. Спина прямая, голова чуть наклонена к рукам (направления мировые, не накапливаются)
-        const back = A.up.clone().addScaledVector(A.f, 0.06), neck = A.up.clone().addScaledVector(A.f, 0.2), look = A.up.clone().addScaledVector(A.f, 0.55);
+        const back = A.back.copy(A.up).addScaledVector(A.f, 0.06), neck = A.neck.copy(A.up).addScaledVector(A.f, 0.2), look = A.look.copy(A.up).addScaledVector(A.f, 0.55);
         aim(b.Spine, b.Spine1, back); aim(b.Spine1, b.Spine2, back); aim(b.Spine2, b.Neck, back); aim(b.Neck, b.Head, neck); aim(b.Head, b.HeadTop_End, look);
         const s = Math.sin(t * 13), c = Math.cos(t * 13);
         b.Hips.getWorldPosition(A.c);
         const mid = A.p.copy(A.c).addScaledVector(A.f, 0.36).addScaledVector(A.up, 0.2); // над коленями, далеко от лица
         A.L.copy(mid).addScaledVector(A.l, 0.11 + s * 0.05).addScaledVector(A.f, c * 0.035);
         A.R.copy(mid).addScaledVector(A.l, -0.11 + s * 0.05).addScaledVector(A.f, -c * 0.035);
-        const pole = (side) => A.l.clone().multiplyScalar(side * 0.8).addScaledVector(A.up, -0.6).addScaledVector(A.f, -0.2);
+        const pole = (side) => A.pole.copy(A.l).multiplyScalar(side * 0.8).addScaledVector(A.up, -0.6).addScaledVector(A.f, -0.2);
         ik(b.LeftArm, b.LeftForeArm, b.LeftHand, A.L, pole(1));
         ik(b.RightArm, b.RightForeArm, b.RightHand, A.R, pole(-1));
         b.LeftHand.getWorldPosition(A.L); b.RightHand.getWorldPosition(A.R);
@@ -2278,9 +2278,20 @@ export class World {
             if (!o.visible) continue;
             if (u.panties) for (let k = 0; k < u.panties.length; k++) u.panties[k].visible = z > -22 && !(weak && k); // мелочь видна только вблизи
             if (u.rub) u.rub.pants.visible = z > -30;
-            updateAmbientAnimation(o, dt, this.tier);
-            if (o.position.z > 8 && o.position.z < 16) u.mixer.update(dt); // в кадре меню: общая анимация дальше 8 м за героем стоит
-            if (u.rub && z > -30 && z < 16) this.rubPants(o, this.rubT = (this.rubT || 0) + dt, weak);
+            let animated = updateAmbientAnimation(o, dt, this.tier);
+            if (z > 8 && z < 16) { // в кадре меню: общий отсекатель иначе останавливает эту анимацию
+                u.menuAnimationTime = (u.menuAnimationTime || 0) + dt;
+                if (u.menuAnimationTime + 1e-6 >= 1 / 60) {
+                    u.mixer.update(u.menuAnimationTime);
+                    u.menuAnimationTime = 0;
+                    animated = true;
+                }
+            } else u.menuAnimationTime = 0;
+            if (u.rub && z > -30 && z < 16) {
+                this.rubT = (this.rubT || 0) + dt;
+                // IK обновляется вместе с клипом, а не повторно на каждом кадре 120 Гц.
+                if (animated) this.rubPants(o, this.rubT, weak);
+            }
             if (o.position.z < -75 || o.position.z > 16) continue;
             u.t -= dt;
             if (u.t <= 0) { // следующий шаг сценки

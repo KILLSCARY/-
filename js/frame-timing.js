@@ -32,12 +32,13 @@ export class FrameMeter {
 // Только фоновая анимация; положение объектов и столкновения обновляются каждый кадр.
 export function updateAmbientAnimation(object, dt, tier) {
     const u = object.userData, z = object.position.z;
-    if (!u.mixer) return;
-    if (!object.visible || z < -Math.min(tier.animationFar || 70, tier.far - 12) || z > 8) { u.animationTime = 0; return; }
+    if (!u.mixer) return false;
+    if (!object.visible || z < -Math.min(tier.animationFar || 70, tier.far - 12) || z > 8) { u.animationTime = 0; return false; }
     // телефон (animationFarHz): вблизи плавно, дальше кадр анимации всё реже — вдали разницы не видно, а телефон греет меньше
     const hz = z > -18 ? 60 : tier.animationFarHz && z < -35 ? tier.animationFarHz : (tier.animationHz || 30);
     u.animationTime = (u.animationTime || 0) + dt;
-    if (u.animationTime + 1e-6 < 1 / hz) return;
+    if (u.animationTime + 1e-6 < 1 / hz) return false;
     u.mixer.update(u.animationTime);
     u.animationTime = 0;
+    return true;
 }

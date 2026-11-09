@@ -186,13 +186,49 @@ test('повторный выбор того же качества восста�
     } finally { globalThis.localStorage = previous; }
 });
 
-test('по умолчанию телефон — 60 FPS (120 греет), компьютер — до 120; выбор игрока важнее', () => {
+test('по умолчанию 60 FPS на телефоне и ПК; экономия и 120 FPS выбираются явно', () => {
     const frameRate = gameMethod('frameRate');
     assert.equal(frameRate.call({ mobile: true, quality: 'high', settings: { frameRate: 120 } }), 120);
     assert.equal(frameRate.call({ mobile: true, quality: 'high', settings: { frameRate: 60 } }), 60);
     assert.equal(frameRate.call({ mobile: true, quality: 'medium', settings: { frameRate: 120 } }), 120);
     assert.equal(frameRate.call({ mobile: true, quality: 'medium', settings: {} }), 60);
-    assert.equal(frameRate.call({ mobile: false, quality: 'high', settings: {} }), 120);
+    assert.equal(frameRate.call({ mobile: false, quality: 'high', settings: {} }), 60);
+    assert.equal(frameRate.call({ mobile: false, settings: { frameRate: 30 } }), 30);
+    assert.equal(frameRate.call({ mobile: true, settings: { frameRate: 30 } }), 30);
+    assert.equal(frameRate.call({ settings: { frameRate: '120' } }), 60);
+});
+
+test('экономия ограничивает и главное меню, и активную игру', () => {
+    const frameBudget = gameMethod('frameBudget');
+    const g = { frameRate: () => 30, tier: { fps: [120, 40] }, hub: { current: 'run' } };
+    for (const state of ['menu', 'playing', 'fight', 'countdown']) {
+        g.state = state;
+        assert.equal(frameBudget.call(g), 1000 / 30);
+    }
+});
+
+test('пробуждение не создаёт дубли кадров и сбрасывает время после простоя', () => {
+    const wakeLoop = gameMethod('wakeLoop');
+    const previous = { document: globalThis.document, requestAnimationFrame: globalThis.requestAnimationFrame };
+    let requests = 0, resets = 0;
+    globalThis.document = { hidden: false };
+    globalThis.requestAnimationFrame = () => ++requests;
+    const g = { tick() {}, dtS: 1, stillDrawn: true,
+        clock: { getDelta() { resets++; } }, pacer: { reset() { resets++; } }, frameMeter: { reset() { resets++; } } };
+    try {
+        wakeLoop.call(g); wakeLoop.call(g);
+        assert.equal(requests, 1);
+        assert.equal(resets, 3);
+        assert.equal(g.dtS, 0);
+        assert.equal(g.stillDrawn, false);
+        g.frameRequest = null;
+        document.hidden = true;
+        wakeLoop.call(g);
+        assert.equal(requests, 1, 'скрытая вкладка не запускает кадры');
+        document.hidden = false;
+        wakeLoop.call(g);
+        assert.equal(requests, 2);
+    } finally { Object.assign(globalThis, previous); }
 });
 
 test('одиночные просадки не снижают качество; устойчивые сначала возвращают 60 FPS', () => {
@@ -263,4 +299,27 @@ test("телефон: дальние NPC анимируются реже, сов
     assert.equal(steps(-25), 30);
     assert.equal(steps(-45), 12);
     assert.equal(steps(-60), 0);
+});
+
+test('фоновая IK-поза обновляется вместе с клипом, включая NPC за героем в меню', async () => {
+    const THREE = await import('../js/vendor/three.module.js');
+    const { World } = await import('../js/world.js');
+    let poses = 0, animations = 0, elapsed = 0;
+    const o = new THREE.Group();
+    o.userData = { side: 1, t: Infinity, y: 0, yTo: 0, thrown: [],
+        rig: { position: {}, visible: true }, rub: { pants: {} },
+        mixer: { update(dt) { animations++; elapsed += dt; } } };
+    const world = { tier: { npc: 1, far: 130, animationHz: 30 }, nikitas: [o], rubPants() { poses++; } };
+    for (const [z, hz] of [[-25, 30], [-5, 60], [12, 60]]) {
+        o.position.z = z;
+        poses = animations = elapsed = 0;
+        for (let frame = 0; frame < 120; frame++) World.prototype.updateNikitas.call(world, 1 / 120, 0);
+        assert.equal(poses, hz, `z=${z}: IK не запускается на пропущенных кадрах`);
+        assert.equal(animations, hz);
+        assert.ok(Math.abs(elapsed - 1) < 1e-6);
+    }
+    world.noNikita = true;
+    poses = animations = 0;
+    World.prototype.updateNikitas.call(world, 1, 0);
+    assert.equal(poses + animations, 0, 'скрытый двойник не обновляется');
 });

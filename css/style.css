@@ -418,6 +418,8 @@ h2 { margin: 0 0 16px; font-size: 24px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--line); }
 .seg button { padding: 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 13px var(--font-body); cursor: pointer; }
 .seg button.on { background: #fff; color: #000; }
+.seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seg3 button { padding-inline: 4px; }
 .pips { display: flex; gap: 4px; margin-top: 2px; }
 .pips i { width: 18px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); }
 .pips i.f { background: var(--red); }
