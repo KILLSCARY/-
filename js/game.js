@@ -1,8 +1,8 @@
-// «Покоритель P2P 3.0» — раннер: крыс бежит по ночному району, собирает USDT,
+// «Покоритель Московской Биржи» — раннер: крыс бежит по ночному району, собирает USDT,
 // прыгает через баки, подкатывается под «блокировки» и объезжает тачки.
 
 import { questAdd } from "./quests.mjs";
-import { HERO_QUIRKS, TRUCKS, BOOST_TIME, NPCS, STORY_HERO_LINES, FREE_BOSS, NIKITA_BAG, bagLoot, bagRisk, NIKITA_PEEL, BALANCE, LINKS, DEATH_TEXT, TIPS, BOOT_TIPS, CHARACTERS, VIETNAM,QUALITY, QUALITY_TIERS, HERO_PERKS, UPGRADES, APPEAL_PRICE, APPEAL_ENABLED, CHAPTERS, POWERUPS, WALLS, QUESTIONS, CLIENT_TYPES, LANE_LABELS, WIND, VENT, HERO_SKILLS, BOSS, CHAPTER_BOSSES, BOSS_FIGHT, ARCHES, POLICE_OFFICER, CHASER, SKY, HERO_LINES, CHASER_LINES, BOOSTS, BOOST_LIMIT, STORIES, FIGHT, FIGHTERS, CHARGES, GORILLA, EXAM, CHASE_GRUDGE, MASK_SCENE, LOOK2, HEAT_AFTER, CINE, SOUNDS, CHASERS, heroFighter, GORILLA_HINT_CH2, CARDS, CARD_SHOP, CARD_DASH, LETTERS, CONTINUE_TIME, INTRO_CHASE } from "./config.js";
+import { LEARN, HERO_QUIRKS, TRUCKS, BOOST_TIME, NPCS, STORY_HERO_LINES, FREE_BOSS, NIKITA_BAG, bagLoot, bagRisk, NIKITA_PEEL, BALANCE, LINKS, DEATH_TEXT, TIPS, BOOT_TIPS, CHARACTERS, VIETNAM,QUALITY, QUALITY_TIERS, HERO_PERKS, UPGRADES, APPEAL_PRICE, APPEAL_ENABLED, CHAPTERS, POWERUPS, WALLS, QUESTIONS, CLIENT_TYPES, LANE_LABELS, WIND, VENT, HERO_SKILLS, BOSS, CHAPTER_BOSSES, BOSS_FIGHT, ARCHES, POLICE_OFFICER, CHASER, SKY, HERO_LINES, CHASER_LINES, BOOSTS, BOOST_LIMIT, STORIES, FIGHT, FIGHTERS, CHARGES, GORILLA, EXAM, CHASE_GRUDGE, MASK_SCENE, LOOK2, HEAT_AFTER, CINE, SOUNDS, CHASERS, heroFighter, GORILLA_HINT_CH2, CARDS, CARD_SHOP, CARD_DASH, LETTERS, CONTINUE_TIME, INTRO_CHASE } from "./config.js";
 import { CURVE, curveUniform, curveSide } from "./curve.js";
 import { RecordScreen } from "./record-screen.js";
 import { CatchScene, CATCH_END, aim as aimBone } from "./catch-scene.js";
@@ -21,7 +21,7 @@ import { META } from "./meta-rules.mjs";
 import { Profile } from "./profile.js";
 import { Hub } from "./hub.js";
 import { createRat, animateRat, attachModel } from "./rat.js";
-import { World, SPAWN_Z, buildEnvironment } from "./world.js";
+import { World, SPAWN_Z, buildEnvironment, goldTexture } from "./world.js";
 import { WINTER } from "./winter.js";
 import * as THREE from "./vendor/three.module.js";
 import { EffectComposer } from "./vendor/jsm/EffectComposer.js";
@@ -277,7 +277,7 @@ class Game {
         if (this.settings.perf || /[?&]perf=1/.test(location.search) || (tg.startParam || "").toLowerCase() === "perf") this.perf.toggle(true);
         this.world = new World(this.scene, BALANCE.laneWidth, this.tier);
         if (this.location) this.setLocation(this.location, true); // герой выбран раньше, чем построилась улица
-        this.cards = new CardGirls(this); // девушки с банковской картой у края дороги
+        this.cards = new CardGirls(this); // девушки с золотым слитком у края дороги
         this.hecklers = new Hecklers(this); // активистки на обочине Дубая — кидаются в Диму и Сашу
         this.world.camera = this.camera;
         this.rat = createRat();
@@ -296,7 +296,7 @@ class Game {
             if (!this.profile.owns(this.heroId)) this.selectHero(CHARACTERS[0].id);
             this.hub.render();
             for (const g of this.profile.granted || []) { // разовое начисление (GRANTS) — сказать, что пришло (валюта одна — USDT)
-                setTimeout(() => { this.hub.toast(`${g.text}: +${fmt(g.usdt)} USDT`); this.audio.play("record"); }, 500);
+                setTimeout(() => { this.hub.toast(`${g.text}: +${fmt(g.usdt)} золота`); this.audio.play("record"); }, 500);
             }
             // После облака и загрузки: комикс Гориллы, затем выбор режима (после сюжета) и ежедневная награда
             setTimeout(() => this.hub.showWelcome(), 1200);
@@ -918,7 +918,7 @@ class Game {
             this.credited = { usdt: this.usdt };
             if (du) {
                 this.profile.earn(du);
-                this.hub.toast(`В кошелёк +${fmt(du)} USDT`);
+                this.hub.toast(`В кошелёк +${fmt(du)} золота`);
             }
         }
         tg.guardClose(false);
@@ -975,7 +975,7 @@ class Game {
             tg.saveBest(score);
             setTimeout(() => this.audio.play("record"), 700);
         }
-        $("over-cause").textContent = cause === "caught" && this.grudge ? `${CHASERS[this.chaserKey()]?.name || "Мизулина"}: «${this.grudgeLine("caught")}»`
+        $("over-cause").textContent = cause === "caught" && this.grudge ? `${CHASERS[this.chaserKey()]?.name || "Инфоцыган"}: «${this.grudgeLine("caught")}»`
             : cause === "caught" && this.sickDone && this.heroCfg?.sick ? this.heroCfg.sick.over
             : cause === "caught" && this.chaserKey() ? pick(this.chaserCfg().caught) : pick(DEATH_TEXT[cause]);
         $("over-new").hidden = !isBest;
@@ -997,16 +997,16 @@ class Game {
         this.endBossFight();
         this.bossCalm = null;
         if (lostBoss) $("over-cause").textContent = `${lostBoss.name}: «${lostBoss.lose}»`;
-        $("over-wallet").innerHTML = `В кошелёк <b>+${fmt(du)} USDT</b> · всего ${fmt(this.profile.usdt)} USDT`
-            + (this.cards.got ? `<br>Карты <b>+${this.cards.got}</b> · всего ${this.profile.cards}` : "");
+        $("over-wallet").innerHTML = `В кошелёк <b>+${fmt(du)} золота</b> · всего ${fmt(this.profile.usdt)} золота`
+            + (this.cards.got ? `<br>Слитки <b>+${this.cards.got}</b> · всего ${this.profile.cards}` : "");
         $("over-cards").textContent = this.cards.got;
         const appeal = $("btn-appeal"), canAppeal = this.profile.usdt >= APPEAL_PRICE;
         // хватает на апелляцию — сначала «Продолжить?» с таймером (offerContinue); не успел — в итогах её уже нет
         const offer = APPEAL_ENABLED && !this.appealUsed && canAppeal;
         appeal.hidden = !APPEAL_ENABLED || this.appealUsed || offer;
         appeal.disabled = !canAppeal;
-        $("appeal-sub").textContent = canAppeal ? "Продолжить с того же места" : `Нужно ${fmt(APPEAL_PRICE)} USDT`;
-        $("appeal-price").textContent = `${fmt(APPEAL_PRICE)} USDT`;
+        $("appeal-sub").textContent = canAppeal ? "Продолжить с того же места" : `Нужно ${fmt(APPEAL_PRICE)} золота`;
+        $("appeal-price").textContent = `${fmt(APPEAL_PRICE)} золота`;
         const counters = [["over-score", score, 0], ["over-usdt", this.usdt, 250], ["over-dist", this.distance, 320]];
         for (const [id] of counters) $(id).textContent = "0";
         // стены за забег — в профиль (по ним менеджер поймёт тип клиента)
@@ -1024,6 +1024,7 @@ class Game {
         this.ventPush = this.ventOff = 0;
         // глава закрыта в этом забеге (победа над боссом); кодовая фраза — только в режиме с вопросами
         const chapter = this.runChapter;
+        this.hub.learn?.overCard($("over-lesson")); // «Урок за минуту» после забега
         const phraseBox = $("over-phrase");
         phraseBox.hidden = chapter === null;
         if (chapter !== null) {
@@ -1058,7 +1059,7 @@ class Game {
         const box = $("cont"), run = this.runId;
         let left = CONTINUE_TIME;
         $("cont-n").textContent = left;
-        $("cont-price").textContent = `${fmt(APPEAL_PRICE)} USDT`;
+        $("cont-price").textContent = `${fmt(APPEAL_PRICE)} золота`;
         box.style.setProperty("--t", `${CONTINUE_TIME}s`);
         box.classList.remove("go");
         box.hidden = false;
@@ -1273,7 +1274,7 @@ class Game {
         $("btn-menu").onclick = $("btn-over-menu").onclick = () => this.toMenu();
         $("btn-appeal").onclick = () => this.appeal();
         $("btn-share").onclick = () => tg.share(
-            `Я поднял ${this.usdt} USDT и набрал ${this.score()} очков в «Покорителе P2P 3.0» 🐀💸 Сможешь больше?`,
+            `Я поднял ${this.usdt} золота и набрал ${this.score()} очков в «Покорителе Московской Биржи» 🐀💸 Сможешь больше?`,
             LINKS.bot
         );
         // пока в LINKS.course заглушка — кнопку не показываем, а не ведём в несуществующий канал
@@ -2299,7 +2300,7 @@ class Game {
             const run = this.runId;
             setTimeout(() => { if (this.runId === run && this.state === "playing" && this.stumble > 0) { const cc = this.chaserCfg(); this.hub.toast(`${cc.name}: «${cc.start}»`); } }, 1400);
         }
-        if (!this.catchCoin) { this.catchCoin = 1; loadModel("models/obj/coin_usdt.glb?v=2", (g) => { const coin = g.scene, size = new THREE.Box3().setFromObject(coin).getSize(new THREE.Vector3()).length(); coin.scale.multiplyScalar(0.2 / size); coin.traverse((o) => { if (o.isMesh) o.castShadow = true; }); this.catchCoin = coin; this.world.warmQueue.push(coin.clone()); }, () => {}); } // монеты из карманов при поимке
+        if (!this.catchCoin) { this.catchCoin = 1; loadModel("models/obj/coin_usdt.glb?v=2", (g) => { const coin = g.scene, size = new THREE.Box3().setFromObject(coin).getSize(new THREE.Vector3()).length(); coin.scale.multiplyScalar(0.2 / size); coin.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material.map) { o.material.map = goldTexture(); o.material.needsUpdate = true; } } }); this.catchCoin = coin; this.world.warmQueue.push(coin.clone()); }, () => {}); } // монеты из карманов при поимке
         this.chaser.position.set(this.x, 0, 7); // выбегает из-за камеры
         this.chaser.userData.side = this.lane === 2 ? -1 : 1; // сбоку-сзади, чтобы не закрывать героя
     }
@@ -2313,11 +2314,11 @@ class Game {
     // реплика погони «из принципа»: у своего преследователя (Малахов) — его, иначе Мизулины
     grudgeSay(kind, ms) {
         const own = CHASERS[this.chaserKey()]?.grudge, line = (own || CHASE_GRUDGE.lines)[kind];
-        this.speech(own ? this.chaserCfg(this.chaserKey()).name : "Мизулина", Array.isArray(line) ? pick(line) : line, ms);
+        this.speech(own ? this.chaserCfg(this.chaserKey()).name : "Инфоцыган", Array.isArray(line) ? pick(line) : line, ms);
     }
     grudgeLine(kind) { return (CHASERS[this.chaserKey()]?.grudge || CHASE_GRUDGE.lines)[kind]; }
     chaserCfg(key = this.chaserKey() ?? this.chaser?.userData.chaserKey ?? null) { // имя и реплики — по герою, даже пока модель грузится
-        return key && CHASERS[key] ? CHASERS[key] : { ...CHASER, name: "Мизулина", start: CHASER_LINES.start };
+        return key && CHASERS[key] ? CHASERS[key] : { ...CHASER, name: "Инфоцыган", start: CHASER_LINES.start };
     }
 
     ensureChaser() {
@@ -2472,7 +2473,7 @@ class Game {
         this.chaser.position.set(this.x, 0, 7);
         this.chaser.userData.side = this.lane === 2 ? -1 : 1;
         this.audio.play("whistle");
-        this.speech("Мизулина", sick.catchLine, 2600);
+        this.speech("Инфоцыган", sick.catchLine, 2600);
     }
 
     sickCatchStep(dt) {
@@ -2877,7 +2878,7 @@ class Game {
         this.state = "deal";
         const ch = CHAPTERS[i];
         // награда — в подписи: в заголовке с ней было 4 строки
-        $("deal-label").textContent = `${cfg.final ? "Финал пройден" : `Глава ${i + 1} «${ch.name}» пройдена`} · +${fmt(reward)} USDT`;
+        $("deal-label").textContent = `${cfg.final ? "Финал пройден" : `Глава ${i + 1} «${ch.name}» пройдена`} · +${fmt(reward)} золота`;
         $("deal-title").textContent = `${cfg.name} ${cfg.she ? "побеждена" : "побеждён"}`;
         $("deal-text").textContent = `«${cfg.win}»`;
         $("deal-phrase").innerHTML = this.questions ? `<span class="label">Кодовая фраза для менеджера</span><b>${ch.phrase}</b>` : "";
@@ -2905,7 +2906,7 @@ class Game {
                     if (ans.dataset.done) return;
                     ans.dataset.done = "1";
                     b.classList.add(k === 0 ? "ok" : "bad");
-                    if (k === 0) { this.usdt += bonus; this.hub.toast(`Сделка! +${fmt(bonus)} USDT`); }
+                    if (k === 0) { this.usdt += bonus; this.hub.toast(`Сделка! +${fmt(bonus)} золота`); }
                     else this.hub.toast("Мимо — без штрафа");
                 };
                 ans.appendChild(b);
@@ -2928,7 +2929,7 @@ class Game {
         this.nextWallAt += this.wallGap(a + Math.random() * (b - a));
         const gold = Math.floor(Math.random() * 3);
         const q = { q: "Профит", type: "arch", a: [] };
-        const answers = [0, 1, 2].map((l) => (l === gold ? `+${ARCHES.reward[2]} USDT` : `+${ARCHES.reward[0]} USDT`));
+        const answers = [0, 1, 2].map((l) => (l === gold ? `+${ARCHES.reward[2]} золота` : `+${ARCHES.reward[0]} золота`));
         const wall = this.world.addWall(q, answers, gold, z);
         wall.arch = true;
         wall.boss = 0;
@@ -2994,7 +2995,7 @@ class Game {
         if (!s || this.story) return null;
         const need = Math.max(0, CHAPTERS[(s.chapter || 1) - 2]?.goal - this.profile.data.earned) || 0;
         const name = FIGHTERS[s.opponent].name;
-        return { s, name, need, text: `Следующий босс — ${name}, глава ${s.chapter}. Заработай ещё ${fmt(need)} USDT за забеги — очки не в счёт.` };
+        return { s, name, need, text: `Следующий босс — ${name}, глава ${s.chapter}. Заработай ещё ${fmt(need)} золота за забеги — очки не в счёт.` };
     }
 
     // Мизулина побеждена — дальше бегает «из принципа»
@@ -3040,7 +3041,7 @@ class Game {
                 this.profile.save();
             }
             const n = this.charges(s), post = q === s.after;
-            this.hub.toast(q === s.practice ? "Верно! Теперь — в бой" : first && post ? `Верно! +${fmt(s.answerUsdt)} USDT` : first ? `Верно! +${fmt(s.answerUsdt)} USDT · заряд ${n}/${s.questions.length} против: ${FIGHTERS[s.opponent].name}`
+            this.hub.toast(q === s.practice ? "Верно! Теперь — в бой" : first && post ? `Верно! +${fmt(s.answerUsdt)} золота` : first ? `Верно! +${fmt(s.answerUsdt)} золота · заряд ${n}/${s.questions.length} против: ${FIGHTERS[s.opponent].name}`
                 : "Верно! Уже засчитано — это тренировка");
             if (q.ok) this.gorilla(q.ok, true);
             if (q.line) setTimeout(() => this.speech(q.line[0], q.line[1], 2800, false, FIGHTERS.pavel.portrait), 1200);
@@ -3097,7 +3098,7 @@ class Game {
         el.classList.remove("out");
         $("g-text").textContent = text;
         $("g-who").textContent = who;
-        const kind = who === "Горилла" ? "gorilla" : who === "Мизулина" || who === CHASERS.malakhov.name ? "miz" : "hero"; // преследователи — в одном стиле
+        const kind = who === "Горилла" ? "gorilla" : who === "Инфоцыган" || who === CHASERS.malakhov.name ? "miz" : "hero"; // преследователи — в одном стиле
         el.dataset.who = kind;
         // лицо: Мизулина — её портрет, герой — портрет выбранного героя
         const own = Object.values(CHASERS).find((c) => c.name === who); // свой преследователь (Малахов) — его портрет
@@ -3218,9 +3219,9 @@ class Game {
         this.stageT = 0;
         this.runout = { t: 0, speed: this.speed };
         const lines = {
-            1: "Станция «Обмен». Мизулина уже рядом.",
-            2: "Полиция на пути. Время пройти проверку.",
-            3: "Последний отрезок позади. Павел ждёт тебя на испытании.",
+            1: "Станция «Биржа». Инфоцыган уже рядом.",
+            2: "Маржин-колл на пути. Время проверить расчёт.",
+            3: "Последний отрезок позади. Павел ждёт тебя на экзамене.",
         };
         this.gorilla(lines[s.id], true, 1500);
         const heroLine = STORY_HERO_LINES[this.heroId]?.[s.id - 1];
@@ -3274,7 +3275,7 @@ class Game {
         this.audio.play("whistle");
         tg.haptic("heavy");
         this.kick(0.3, 6);
-        this.speech("Мизулина", s.catchLine, 1900);
+        this.speech("Инфоцыган", s.catchLine, 1900);
         await wait(1500);
         $("fade").classList.add("on");
         await wait(600);
@@ -3316,7 +3317,7 @@ class Game {
         this.state = "paused";
         tg.haptic("heavy");
         this.freeBossModal(opp, `${opp.name} вызывает на бой`, "Бой за NSS",
-            `Босс сильнее обычного. Победа — ${META.freeBoss.win} NSS (до ${META.freeBoss.perDay} наград в день). После боя забег закончится, собранные USDT останутся.`,
+            `Босс сильнее обычного. Победа — ${META.freeBoss.win} NSS (до ${META.freeBoss.perDay} наград в день). После боя забег закончится, собранное золото останется.`,
             "В бой", () => { this.freeBoss = { name: "Свободный забег", fear: "Бой за NSS", opponent: id, free: true }; this.startStoryFight(); },
             "Бежать дальше", () => { this.state = "playing"; this.fx.safe = Math.max(this.fx.safe, 1.5); this.clock.getDelta(); });
     }
@@ -3346,7 +3347,7 @@ class Game {
         this.show("menu");
         const show = (text) => this.freeBossModal(opp, win ? `${opp.name} ${opp.she ? "повержена" : "повержен"}!` : `${opp.name} ${opp.she ? "победила" : "победил"}`,
             win ? "Победа" : "Поражение", text, "Новый забег", () => this.start(), "В меню", () => {});
-        if (!win) return show(`«${opp.lines.lose}» Собранные USDT остались у тебя.`);
+        if (!win) return show(`«${opp.lines.lose}» Собранное золото осталось у тебя.`);
         metaApi.bossWin(runId).then((r) => {
             if (r?.meta) { this.hub.meta = r.meta; this.hub.render(); }
             show(r?.nss ? `+${r.nss} NSS за победу.` : "Победа засчитана, но NSS на сегодня уже не начисляются: дневной лимит исчерпан.");
@@ -3403,7 +3404,7 @@ class Game {
         this.stumble = 0;
         this.rat.visible = false;
         for (const id of ["wall-q", "wind-q", "wind-hint", "mode"]) if ($(id)) $(id).hidden = true; // и окно «Режим забега» — не поверх боя
-        const n = this.questions ? this.charges(s) : 0;
+        const n = (this.questions ? this.charges(s) : 0) + (s.learn && this.profile.data.learn?.done?.[s.learn] ? LEARN.armor : 0); // + мини-игра главы в «Тренажёре»
         this.state = "fight";
         this.frameMeter.reset(); // замер кадров боя — с нуля, без хвоста забега
         this.clock.getDelta();
@@ -3412,7 +3413,7 @@ class Game {
         // заряды главы: +5% HP за каждый, с трёх — супер на 30% со старта
         try {
             this.fight = new Fight(this, { hero: heroFighter(this.heroId), opponent: s.opponent, exam, mask: this.storyMask(s),
-                bonus: exam ? {} : { hp: Math.min(20, Math.round(FIGHTERS.mouse.hp * CHARGES.hp * n)), super: n >= CHARGES.fullAt ? FIGHT.superMax * CHARGES.super : 0 },
+                bonus: exam ? {} : { hp: Math.min(30, Math.round(FIGHTERS.mouse.hp * CHARGES.hp * n)), super: n >= CHARGES.fullAt ? FIGHT.superMax * CHARGES.super : 0 },
                 onEnd: (win) => this.endStoryFight(win) });
         } catch (e) { // бой не собрался (битая модель, нет WebGL-ресурсов) — не оставляем игрока на пустой улице без HUD
             console.error("[fight] не запустился", e);
@@ -3540,7 +3541,7 @@ class Game {
         $("sw-label").textContent = `${s.name} пройдена`;
         // род по бойцу: «Полиция повержена», «Мизулина повержена», «Павел Инаков повержен» (FIGHTERS[].she)
         $("sw-title").textContent = `${FIGHTERS[s.opponent].name} ${FIGHTERS[s.opponent].she ? "повержена" : "повержен"}!`;
-        $("sw-text").textContent = `${s.id === 1 ? (this.questions && (!d.anketa || d.anketaOpen) ? "Горилла: «Станция твоя. Расскажи о себе — разберём твой старт, и в ночной город»." : "Горилла: «Станция твоя. Дальше ночной город — держи голову холодной».") : "Горилла: «Проверка позади. Впереди штаб и экзамен у Павла Инакова»."}${paid ? "" : ` Награда: +${fmt(s.reward.usdt)} игровых USDT.`}`;
+        $("sw-text").textContent = `${s.id === 1 ? (this.questions && (!d.anketa || d.anketaOpen) ? "Горилла: «Станция твоя. Расскажи о себе — разберём твой старт, и в ночной город»." : "Горилла: «Станция твоя. Дальше ночной город — держи голову холодной».") : "Горилла: «Проверка позади. Впереди штаб и экзамен у Павла Инакова»."}${paid ? "" : ` Награда: +${fmt(s.reward.usdt)} игрового золота.`}`;
         const next = STORIES[this.profile.data.story];
         $("sw-next").textContent = next ? `${next.name}: ${next.title}` : "";
         $("sw-next-text").textContent = next ? `${next.fear}. Верные ответы дадут преимущество в бою.` : "";
@@ -3557,7 +3558,7 @@ class Game {
         this.storyQ = 0;
         this.walls = [];
         this.show("hud");
-        this.hub.toast(`${s.badge ? `Значок «${s.badge}»` : "Победа"}${paid ? "" : ` · +${fmt(s.reward.usdt)} USDT`}`);
+        this.hub.toast(`${s.badge ? `Значок «${s.badge}»` : "Победа"}${paid ? "" : ` · +${fmt(s.reward.usdt)} золота`}`);
         this.gorilla(s.afterKo, true, 3000);
         if (s.afterLead) setTimeout(() => this.state === "playing" && this.gorilla(s.afterLead, false, 3600), 5200);
         this.profile.data.afterPending = s.id; // 1.4 висит, пока не ответишь (обрыв забега — встанет в следующем)
@@ -3606,7 +3607,7 @@ class Game {
         this.showAnketa([{ id: "reward", ...pf }], () => this.showFinal(), "Финал");
     }
 
-    // Финал: первая сотня получает по 10 USDT за созвон. Место выдаёт сервер (LINKS.top100), без него — без номера
+    // Финал: первая сотня получает по 10 золота за созвон. Место выдаёт сервер (LINKS.top100), без него — без номера
     async showFinal() {
         const d = this.profile.data;
         let soldOut = false;
@@ -3617,12 +3618,12 @@ class Game {
         }
         const full = soldOut || (d.place && d.place > GORILLA.top);
         $("fn-ph").style.backgroundImage = `url(${FIGHTERS.pavel.portrait})`;
-        $("fn-ph").querySelector("b").hidden = full || !d.place; // плашка «10 USDT» — только с подтверждённым местом
+        $("fn-ph").querySelector("b").hidden = full || !d.place; // плашка «10 золота» — только с подтверждённым местом
         $("fn-title").textContent = "Ты прошёл Воронку до конца";
-        // «ты в первой сотне, тебе положены 10 USDT» — только с местом от сервера. Сервер не ответил (5 с), недоступен
+        // «ты в первой сотне, тебе положены 10 золота» — только с местом от сервера. Сервер не ответил (5 с), недоступен
         // или игра не из Telegram — места нет, и обещать приз нельзя: раньше его так получал каждый, кто дошёл до финала
         $("fn-text").textContent = full ? "Сотня призов разобрана, но созвон с менеджером остаётся за тобой: бесплатный разбор твоей ситуации."
-            : !d.place ? "Созвонись с менеджером: он проверит, попал ли ты в первую сотню (10 USDT), и разберёт твой старт."
+            : !d.place ? "Созвонись с менеджером: он проверит, попал ли ты в первую сотню (10 золота), и разберёт твой старт."
             : GORILLA.final.replace(", место №{place}", d.place ? `, место №${d.place}` : "").replace(" Осталось мест: {left}/100", d.left != null ? ` Осталось мест: ${d.left}/${GORILLA.top}` : "");
         $("btn-fn").textContent = "Записаться на созвон";
         $("btn-fn").onclick = () => this.hub.razbor(`Прошёл Воронку до конца${d.place ? `, место №${d.place}` : ""}.`);
@@ -3846,7 +3847,7 @@ class Game {
         this.kick(0.25, 5);
         this.audio.play("chest");
         tg.haptic("success");
-        this.hub.toast(`Вылетел из бака: +${s.usdt} USDT`);
+        this.hub.toast(`Вылетел из бака: +${s.usdt} золота`);
     }
 
     renderBag() {
@@ -3999,7 +4000,7 @@ class Game {
     showWord(word, n, done) {
         const el = $("word");
         el.innerHTML = [...word].map((ch, i) => `<i class="${i < n ? "on" : ""}${i === n - 1 ? " new" : ""}">${ch}</i>`).join("")
-            + `<b>${done ? `Слово собрано · +${fmt(LETTERS.reward)} USDT` : `Буква ${n} из ${word.length}`}</b>`;
+            + `<b>${done ? `Слово собрано · +${fmt(LETTERS.reward)} золота` : `Буква ${n} из ${word.length}`}</b>`;
         el.classList.toggle("done", !!done);
         el.hidden = false;
         clearTimeout(this.wordT);
@@ -4012,7 +4013,7 @@ class Game {
         if (!q.dealEvery || this.wallStreak % q.dealEvery) return;
         this.usdt += q.deal;
         this.audio.play("chest");
-        this.hub.toast(`Сделка закрыта! +${q.deal} USDT`);
+        this.hub.toast(`Сделка закрыта! +${q.deal} золота`);
     }
 
     get quirk() { return HERO_QUIRKS[this.heroId] || {}; }
@@ -4037,7 +4038,7 @@ class Game {
             this.kick(0.3, 7);
             this.hub.toast("ВОЗДУХАНСТВО!");
         } else if (this.heroId === "sasha") {
-            if (this.usdt < q.cost) return this.hub.toast(`На братву нужно ${q.cost} USDT`);
+            if (this.usdt < q.cost) return this.hub.toast(`На братву нужно ${q.cost} золота`);
             this.usdt -= q.cost;
             this.sendBrigade();
             this.hub.toast("Братва едет!");
@@ -4047,10 +4048,10 @@ class Game {
             this.hub.toast("ЯРОСТЬ!");
         } else if (this.heroId === "tovarus") {
             const sum = Math.min(q.max, Math.floor(this.usdt * q.share));
-            if (sum < q.min) return this.hub.toast(`Вложить можно от ${Math.ceil(q.min / q.share)} USDT`);
+            if (sum < q.min) return this.hub.toast(`Вложить можно от ${Math.ceil(q.min / q.share)} золота`);
             this.usdt -= sum;
             this.invest = { sum, t: q.wait };
-            this.hub.toast(`Вложил ${sum} USDT. Ждём ${q.wait} с`);
+            this.hub.toast(`Вложил ${sum} золота. Ждём ${q.wait} с`);
         }
         this.quirkLeft--;
         this.audio.play("boost");
@@ -4240,7 +4241,7 @@ class Game {
         this.invest = null;
         this.usdt += back;
         this.audio.play(win ? "chest" : "crash");
-        this.hub.toast(win ? `Рынок вырос: +${back} USDT` : `Рынок упал: вернулось ${back} USDT`);
+        this.hub.toast(win ? `Рынок вырос: +${back} золота` : `Рынок упал: вернулось ${back} золота`);
         this.renderQuirk();
     }
 
@@ -4293,7 +4294,7 @@ class Game {
             this.usdt += usdt;
             this.audio.play("chest");
             tg.haptic("success");
-            this.hub.toast(`Сдал мешок: +${usdt} USDT`);
+            this.hub.toast(`Сдал мешок: +${usdt} золота`);
         }
         this.renderBag();
     }
@@ -4454,7 +4455,7 @@ class Game {
                 this.world.blowWind(null);
                 if (grip >= 1 || flying) {
                     this.usdt += WIND.reward;
-                    this.hub.toast(`Удержался! +${WIND.reward} USDT`);
+                    this.hub.toast(`Удержался! +${WIND.reward} золота`);
                     tg.haptic("success");
                 } else if (!this.spareLife(null)) { // не натапал — споткнулся, как от первого удара; второй раз подряд — конец забега
                     this.windSlide = 0;
@@ -4561,7 +4562,7 @@ class Game {
                 $("wind-hint").hidden = true;
                 this.world.blowWind(null);
                 this.usdt += VENT.reward;
-                this.hub.toast(`Устоял на ветру! +${VENT.reward} USDT`);
+                this.hub.toast(`Устоял на ветру! +${VENT.reward} золота`);
                 tg.haptic("success");
             }
         }
@@ -4716,8 +4717,8 @@ class Game {
             tg.haptic("success");
             if (this.wallStreak % WALLS.streak === 0) {
                 this.boostLeft = Math.max(this.boostLeft, WALLS.streakTime);
-                this.hub.toast(`Серия ${this.wallStreak}! ×2 USDT на ${WALLS.streakTime} с`);
-            } else this.hub.toast(`Золотая табличка! +${r} USDT`);
+                this.hub.toast(`Серия ${this.wallStreak}! ×2 золота на ${WALLS.streakTime} с`);
+            } else this.hub.toast(`Золотая табличка! +${r} золота`);
             return false;
         }
         const st = (this.wallStats[w.type] ||= { ok: 0, fail: 0 });
@@ -4736,8 +4737,8 @@ class Game {
             tg.haptic("success");
             if (this.wallStreak % WALLS.streak === 0) {
                 this.boostLeft = Math.max(this.boostLeft, WALLS.streakTime);
-                this.hub.toast(`Серия ${this.wallStreak}! ×2 USDT на ${WALLS.streakTime} с`);
-            } else this.hub.toast(WALLS.reward ? `Верно! +${WALLS.reward} USDT` : "Верно!");
+                this.hub.toast(`Серия ${this.wallStreak}! ×2 золота на ${WALLS.streakTime} с`);
+            } else this.hub.toast(WALLS.reward ? `Верно! +${WALLS.reward} золота` : "Верно!");
             return false;
         }
         if (this.ram > 0 || this.wallForgive > 0 || this.fx.forgive > 0) { // таран, прощённая ошибка Ислама или «Спокойствие» — как верный ответ
@@ -4748,7 +4749,7 @@ class Game {
             o.userData.correct = true;
             w.answered = false;
             const r = this.answer(o);
-            this.hub.toast(WALLS.reward ? `${how}! +${WALLS.reward} USDT` : `${how}!`);
+            this.hub.toast(WALLS.reward ? `${how}! +${WALLS.reward} золота` : `${how}!`);
             return r;
         }
         st.fail++;
@@ -4789,7 +4790,7 @@ class Game {
                 d.type = "decor";
                 this.usdt += this.quirk.badge;
                 if (Math.random() < this.quirk.check) { this.slowLeft = BALANCE.stumbleSlow; this.hub.toast("Проверка документов…"); }
-                else this.hub.toast(`Свои! +${this.quirk.badge} USDT`);
+                else this.hub.toast(`Свои! +${this.quirk.badge} золота`);
                 continue;
             }
             if (this.fx.rage > 0 && d.type !== "truck") { // Горилла: сносит всё на пути

@@ -34,7 +34,7 @@ function shopAtlas() {
         if (goods === 'board') { // табло курсов
             c.fillStyle = '#10141c'; c.fillRect(x + 28, y + 76, CW - 56, 92);
             c.fillStyle = '#6ff0c0'; c.font = '700 21px Arial, sans-serif'; c.textAlign = 'left';
-            c.fillText('USDT  3.67', x + 44, y + 106); c.fillText('USD   3.67', x + 44, y + 134); c.fillText('RUB   0.04', x + 44, y + 160);
+            c.fillText('GOLD  ▲0.8', x + 44, y + 106); c.fillText('USD   3.67', x + 44, y + 134); c.fillText('RUB   0.04', x + 44, y + 160);
         }
         c.fillStyle = 'rgba(255,255,255,.13)'; // блик
         c.beginPath(); c.moveTo(x + 34, y + CH); c.lineTo(x + 94, y + top); c.lineTo(x + 130, y + top); c.lineTo(x + 70, y + CH); c.fill();

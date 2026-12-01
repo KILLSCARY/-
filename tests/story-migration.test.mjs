@@ -35,3 +35,22 @@ test('пройденный старый финал остаётся заверш
     assert.equal(p.chapter().done, true);
     assert.equal(p.data.usdt, 500);
 });
+
+test('облако новее: прогресс «Тренажёра» объединяется, а не затирается', async () => {
+    const p = new Profile(); await p.ready;
+    p.data.learn = { done: { asset: 1 }, mistakes: { asset: 2 }, time: 60, sent: { open: 1 } };
+    const was = { t: 1 }, now = { t: 2, learn: { done: { quote: 1 }, mistakes: { asset: 1, long: 3 }, time: 30 } };
+    p.carry(was, now);
+    assert.deepEqual(p.data.learn.done, { asset: 1, quote: 1 });
+    assert.deepEqual(p.data.learn.mistakes, { asset: 2, long: 3 });
+    assert.equal(p.data.learn.time, 60);
+});
+
+test('главы 2 и 3 ссылаются на существующие мини-игры «Тренажёра», события проходят проверку сервера', async () => {
+    const { LEARN } = await import('../js/config.js');
+    const { EVENT_RE } = await import('../api/_lib/config.mjs');
+    const games = LEARN.steps.filter((s) => s.kind === 'game').map((s) => s.id);
+    for (const s of STORIES.filter((x) => x.learn)) assert.ok(games.includes(s.learn), s.learn);
+    const names = ['open', ...LEARN.steps.flatMap((s) => [s.id, `start-${s.id}`, `miss-${s.id}`]), ...LEARN.ranks.map((r) => `rank-${r.id}`)];
+    for (const n of names) assert.match(`learn:${n}`, EVENT_RE);
+});

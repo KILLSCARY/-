@@ -21,7 +21,7 @@ export function renderShift(hub, box) {
         <p>${m.shift.at ? `Никита дежурит у мусорного бака в поисках секса и NSS Коинов` : "Никита дежурит у мусорного бака в поисках секса и NSS Коинов, пока тебя нет"}</p>
         ${m.shift.at ? `<div class="shift-row"><span>Копилка</span><span>${fill >= 1 ? "полная" : `${Math.round(fill * 100)}% · полная через ${Math.ceil(left / 3600000)} ч`}</span></div>
         <div class="shift-bar"><i style="width:${fill * 100}%"></i></div>
-        <div class="shift-row shift-sum"><b>${num(META.shift.usdt * mult * fill)} USDT</b><b class="nss">${Math.floor(META.shift.nss * mult * fill)} NSS</b></div>` : ""}`;
+        <div class="shift-row shift-sum"><b>${num(META.shift.usdt * mult * fill)} золота</b><b class="nss">${Math.floor(META.shift.nss * mult * fill)} NSS</b></div>` : ""}`;
     const go = document.createElement("button");
     go.className = "btn btn-main";
     go.textContent = !m.shift.at ? "Отправить на смену" : early ? "Копилка почти пуста" : "Забрать";
@@ -32,7 +32,7 @@ export function renderShift(hub, box) {
         if (r.status !== 200) { go.disabled = false; return hub.toast("Не получилось, попробуй ещё раз"); }
         hub.meta = r.meta;
         if (r.usdt) hub.p.gift(r.usdt);
-        hub.toast(r.started ? "Никита вышел на смену" : `+${num(r.usdt)} USDT · +${r.nss} NSS`);
+        hub.toast(r.started ? "Никита вышел на смену" : `+${num(r.usdt)} золота · +${r.nss} NSS`);
         hub.game.audio.play(r.started ? "swipe" : "chest");
         hub.render();
     };
@@ -46,7 +46,7 @@ export function renderShift(hub, box) {
     if (next) {
         const b = document.createElement("button");
         b.className = "btn-small btn-gold";
-        b.innerHTML = `<img class="ico-card" src="img/card.svg?v=2" alt="Карты"> ${next.price}`;
+        b.innerHTML = `<img class="ico-card" src="img/bar.svg?v=1" alt="Слитки"> ${next.price}`;
         b.disabled = hub.p.cards < next.price;
         b.onclick = async () => {
             if (!prize.online && !hub.p.payCards(next.price)) return hub.toast("Не хватает Карт");

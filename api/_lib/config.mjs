@@ -10,6 +10,6 @@ export function prizeConfig(env = process.env) {
         initDataMaxAgeSec: num(env.INITDATA_MAX_AGE_SEC, 86400),
     };
 }
-export const EVENT_RE = /^(run|chapter|boss):[a-z0-9_-]{1,32}$/i;
+export const EVENT_RE = /^(run|chapter|boss|learn):[a-z0-9_-]{1,32}$/i; // learn — «Тренажёр»: открыл, начал, прошёл, ошибся, звание
 // минимум секунд от run:<глава> до награды за босса этой главы (нельзя просто дёрнуть API)
 export const BOSS_MIN_RUN_SEC = (env = process.env) => (env.BOSS_MIN_RUN_SEC != null && env.BOSS_MIN_RUN_SEC !== "" ? Number(env.BOSS_MIN_RUN_SEC) : 30);

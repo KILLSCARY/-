@@ -3,13 +3,13 @@ import { DAILY_QUESTS } from "./config.js";
 
 const hash = (s) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
 
-// какие задания сегодня: перемешивание с зерном из даты
+// какие задания сегодня: «всегда» (always) — первыми, остальные — перемешивание с зерном из даты
 export function questsFor(day, cfg = DAILY_QUESTS) {
     let seed = hash(day);
     const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const pool = [...cfg.pool];
+    const fixed = cfg.pool.filter((q) => q.always), pool = cfg.pool.filter((q) => !q.always);
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-    return pool.slice(0, cfg.count);
+    return [...fixed, ...pool].slice(0, cfg.count);
 }
 
 // состояние дня в профиле: с новым днём прогресс начинается заново

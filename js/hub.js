@@ -8,6 +8,7 @@ import { META, weekOf, weekEnd } from "./meta-rules.mjs";
 import { metaApi } from "./meta-client.js";
 import { renderShift, renderPromos } from "./city.js";
 import { CityMap } from "./map.js";
+import { Learn } from "./learn.js";
 import { questList, questClaim, questClaimBonus, questReady } from "./quests.mjs";
 import { DAILY_QUESTS, CHARACTERS, SOON_HEROES, HERO_PRICES, HERO_PERKS, BOOSTS, UPGRADES, CASES, RARITY, APPEAL_PRICE, CASE_ITEM_ART, USDT_TIERS, RARITY_TITLE, CHAPTERS, LINKS, CLIENT_TYPES, HERO_SKILLS, HERO_UNLOCKS, BETA_ALL_HEROES, BETA_TEST_BUTTONS, CHAPTER_BOSSES, DAILY, SETS, SET_RUNS, NS_STORE_URL, BOOST_LIMIT, GORILLA, FIGHTERS, STORIES, CARD_SHOP, HERO_FIGHT, FIGHT } from "./config.js";
 
@@ -51,6 +52,7 @@ export class Hub {
         this.seg = "shift"; // вкладка NS Store
         this.guide = new GorillaGuide(this);
         this.voices = new HeroVoices(this); // ГС-отзывы в карточках героев
+        this.learn = new Learn(this); // «Тренажёр»: уроки и мини-игры про биржу
         for (const b of document.querySelectorAll("[data-back]")) b.onclick = () => this.back();
         $("btn-settings").onclick = () => this.tab("settings");
         // «назад» на компьютере — Esc или Backspace
@@ -99,11 +101,13 @@ export class Hub {
         this.game.audio.play("swipe");
         this.render();
         if (name === "rating") this.showRating();
+        if (name === "learn") this.learn.render();
         if (name === "tasks") { this.renderQuests(); this.showRating(); } // показывает и разовые задания, досылает их на сервер
         if (name !== "run") this.guide?.tip(name); // первый заход в раздел — совет Гориллы
     }
 
     back() {
+        if (this.learn?.playing) return this.learn.leave(); // урок или мини-игра поверх меню
         // поверх открыт кейс: «назад» (Telegram, Esc) — как «Забрать», когда приз уже показан; до этого — ничего
         if (!$("case-open").hidden) {
             if (!$("btn-case-ok").disabled) $("btn-case-ok").click();
@@ -133,16 +137,16 @@ export class Hub {
             if (go) b.onclick = go; else b.disabled = !cls.includes("idle");
             box.append(b);
         };
-        const take = (usdt) => { if (!usdt) return; this.p.gift(usdt); this.game.audio.play("chest"); this.toast(`+${fmt(usdt)} USDT`); this.renderQuests(); this.renderTasksDot(); this.render(); };
+        const take = (usdt) => { if (!usdt) return; this.p.gift(usdt); this.game.audio.play("chest"); this.toast(`+${fmt(usdt)} золота`); this.renderQuests(); this.renderTasksDot(); this.render(); };
         for (const q of list) {
             if (q.claimed) add("done", q.text, "Награда получена", "✓", null);
-            else if (q.done) add("ready", q.text, `Награда ${fmt(q.usdt)} USDT`, "Забрать", null, () => take(questClaim(d, q.id)));
-            else add("idle", q.text, `${fmt(q.got)} из ${fmt(q.goal)} · награда ${fmt(q.usdt)} USDT`, `+${fmt(q.usdt)}`, Math.round(q.got / q.goal * 100));
+            else if (q.done) add("ready", q.text, `Награда ${fmt(q.usdt)} золота`, "Забрать", null, () => take(questClaim(d, q.id)));
+            else add("idle", q.text, `${fmt(q.got)} из ${fmt(q.goal)} · награда ${fmt(q.usdt)} золота`, `+${fmt(q.usdt)}`, Math.round(q.got / q.goal * 100));
         }
         const all = list.every((q) => q.claimed);
         if (all && d.quests.bonus) add("done", "Все задания дня", "Новые задания — завтра", "✓", null);
-        else if (all) add("ready", "Все задания дня", `Бонус ${fmt(DAILY_QUESTS.bonus)} USDT`, "Забрать", null, () => take(questClaimBonus(d)));
-        else add("idle", "Все задания дня", `Бонус ${fmt(DAILY_QUESTS.bonus)} USDT`, `+${fmt(DAILY_QUESTS.bonus)}`, null);
+        else if (all) add("ready", "Все задания дня", `Бонус ${fmt(DAILY_QUESTS.bonus)} золота`, "Забрать", null, () => take(questClaimBonus(d)));
+        else add("idle", "Все задания дня", `Бонус ${fmt(DAILY_QUESTS.bonus)} золота`, `+${fmt(DAILY_QUESTS.bonus)}`, null);
         const left = list.filter((q) => !q.done).length;
         $("quest-left").textContent = left ? `· осталось ${left}` : "· все выполнены";
     }
@@ -168,6 +172,7 @@ export class Hub {
         // всё пройдено и сделано — бонусный герой Горилла в команде (проверка при каждом обновлении меню)
         if (p.bonusCheck() && !BETA_ALL_HEROES) { this.game.audio?.play("buy"); this.toast("Бонус за всё: Горилла в команде!"); }
         $("w-usdt").textContent = short(p.usdt);
+        this.learn?.renderTile(); // до конструктора «Тренажёра» плитки ещё нет
         $("w-nss").textContent = short(this.meta?.nss || 0);
         $("w-cards").textContent = short(p.cards || 0); // карты от девушек на обочине (в Telegram баланс — с сервера)
         $("menu-best").textContent = short(this.game.best);
@@ -189,10 +194,10 @@ export class Hub {
         const hero = CHARACTERS.find((c) => c.id === this.game.heroId);
         $("tile-heroes-sub").textContent = hero?.name ?? "";
         $("tile-heroes-thumb").style.backgroundImage = hero?.portrait ? `url('${hero.portrait}')` : "none";
-        $("tile-chap-name").textContent = ch.done ? "Сезон 1" : `Глава ${ch.index + 1}`;
-        $("tile-chap-sub").textContent = ch.done ? "пройден" : `${ch.name} · ${FIGHTERS[CHAPTERS[ch.index].boss].name}`;
+        $("tile-chap-name").textContent = "Сюжет"; // «Глава N» уже на большой кнопке забега — здесь не повторяем
+        $("tile-chap-sub").textContent = ch.done ? "Все главы пройдены" : `Гл. ${ch.index + 1} · ${ch.name} · ${FIGHTERS[CHAPTERS[ch.index].boss].name}`;
         $("tile-chap-bar").style.width = `${Math.min(100, ch.index / CHAPTERS.length * 100)}%`;
-        $("tile-earned").textContent = `${fmt(p.data.earned || 0)} USDT`;
+        $("tile-earned").textContent = `${fmt(p.data.earned || 0)} золота`;
         document.querySelector(".hub").dataset.tab = this.current;
         this.updatePlay();
         if (this.current === "heroes") this.renderCarousel();
@@ -257,7 +262,7 @@ export class Hub {
             <button class="switch${g.settings.perf ? " on" : ""}" data-set="perf" role="switch" aria-checked="${!!g.settings.perf}" aria-label="Диагностика FPS"><i></i></button></div>
             <div class="card set-row set-test"><div class="card-main"><h3>Ночь+ (проба графики)</h3><p>Ярче и сочнее, контур героя, сжатие в прыжках, наклон на полосах. Включится после перезапуска игры.</p></div>
             <button class="switch${g.settings.look2 ? " on" : ""}" data-set="look2" role="switch" aria-checked="${!!g.settings.look2}" aria-label="Ночь+"><i></i></button></div>
-            ${testing ? `<div class="card set-row set-q"><div class="card-main"><h3>Пройти всё заново</h3><p>Сюжет и главы с начала: Мизулина, таблички, анкета Гориллы, боссы и их награды. Кошелёк, герои и бусты остаются.</p>
+            ${testing ? `<div class="card set-row set-q"><div class="card-main"><h3>Пройти всё заново</h3><p>Сюжет и главы с начала: Инфоцыган, таблички, анкета Гориллы, боссы и их награды. Кошелёк, герои и бусты остаются.</p>
             <button class="btn-small btn-danger" id="btn-reset-story">Начать заново</button></div></div>` : ""}`);
         for (const b of box.querySelectorAll("[data-fight]")) b.onclick = () => { this.tab("run"); g.testFight(+b.dataset.fight); };
         if (testing) $("btn-all-heroes").onclick = () => {
@@ -296,11 +301,11 @@ export class Hub {
             $("daily").hidden = true;
             if (!day) return;
             const r = DAILY[day - 1];
-            if (r.usdt) { this.p.gift(r.usdt); this.toast(`+${r.usdt} USDT`); }
+            if (r.usdt) { this.p.gift(r.usdt); this.toast(`+${r.usdt} золота`); }
             if (r.set) { // 7-й день — набор (уже есть — 1000 USDT)
                 const st = SETS.find((x) => x.id === r.set);
                 if (this.p.unlockSet(r.set)) this.toast(`Набор «${st.name}» — в запасе!`);
-                else { this.p.gift(1000); this.toast("+1000 USDT"); }
+                else { this.p.gift(1000); this.toast("+1000 золота"); }
             }
             this.game.audio.play("chest");
             this.render();
@@ -396,7 +401,8 @@ export class Hub {
                 contact, note: [extra, $("lead-note").value.trim()].filter(Boolean).join(" "),
                 anketa: GORILLA.anketa.filter((q) => ak[q.id]).map((q) => [q.q, ak[q.id]]),
                 phrases: this.p.phrases(), code: weak ? CLIENT_TYPES[weak].tag : "",
-                progress: `глава ${ch.index + 1}, заработано ${fmt(d.earned || 0)} USDT, рекорд ${fmt(this.game.best || 0)}`,
+                progress: `глава ${ch.index + 1}, заработано ${fmt(d.earned || 0)} золота, рекорд ${fmt(this.game.best || 0)}`,
+                knowledge: this.learn.summary(),
             });
             btn.disabled = false;
             btn.textContent = "Отправить заявку";
@@ -519,7 +525,7 @@ export class Hub {
         });
         // «За что очки»: только забег
         $("rate-mine").innerHTML = "";
-        $("rate-rules").innerHTML = `<p class="rm-h"><span>Как считаем</span></p><p><span>Очки забега</span><b>USDT × 10 + метры</b></p>`
+        $("rate-rules").innerHTML = `<p class="rm-h"><span>Как считаем</span></p><p><span>Очки забега</span><b>золото × 10 + метры</b></p>`
             + `<p><span>В таблице</span><b>лучший забег</b></p><p><span>Карты, боссы, таблички, задания</span><b>не в счёт</b></p>`;
     }
 
@@ -556,7 +562,7 @@ export class Hub {
         // анкета Гориллы (доход, опыт, капитал, цель) уходит менеджеру вместе с заявкой
         const ak = this.p.data.anketa || {};
         const anketa = Object.keys(ak).length ? ` Анкета: ${GORILLA.anketa.filter((q) => ak[q.id]).map((q) => `${q.q} ${ak[q.id]}`).join("; ")}.` : "";
-        const text = `Привет! Я из игры «Покоритель P2P 3.0».${extra ? ` ${extra}` : ""}${phrases.length ? ` Мои кодовые фразы: ${phrases.join(", ")}.` : ""}${weak ? ` Код: ${CLIENT_TYPES[weak].tag}` : ""}${anketa}`;
+        const text = `Привет! Я из игры «Покоритель Московской Биржи».${extra ? ` ${extra}` : ""}${phrases.length ? ` Мои кодовые фразы: ${phrases.join(", ")}.` : ""}${weak ? ` Код: ${CLIENT_TYPES[weak].tag}` : ""}${anketa}`;
         return `${LINKS.manager}?text=${encodeURIComponent(text)}`;
     }
 
@@ -603,7 +609,7 @@ export class Hub {
             box.innerHTML = list.map((c) => {
                 const st = this.heroState(c);
                 const tag = st === "play" ? (c.id === this.game.heroId ? "В забеге" : "В команде")
-                    : st === "buy" ? (HERO_UNLOCKS[c.id]?.act === "cards" ? `Эксклюзив · ${fmt(HERO_UNLOCKS[c.id].cards)} Карт` : HERO_UNLOCKS[c.id]?.btn || "Закрыт")
+                    : st === "buy" ? (HERO_UNLOCKS[c.id]?.act === "cards" ? `Эксклюзив · ${fmt(HERO_UNLOCKS[c.id].cards)} слитков` : HERO_UNLOCKS[c.id]?.btn || "Закрыт")
                     : st === "locked" ? "На связи" : "Скоро";
                 const back = this.heroBack(c);
                 return `<div class="hcard st-${st}" data-id="${c.id}"><div class="hflip">
@@ -772,14 +778,14 @@ export class Hub {
             b.disabled = on || later;
             b.onclick = () => { this.game.selectHero(c.id); this.render(); if (!this.guide?.active) this.back(); }; // выбрал — сразу в меню, без кнопки «назад»
         } else if (st === "buy" && u?.act === "cards") { // эксклюзив за Карты (Дима Мент, Саша Товарус): цену и баланс решает сервер
-            b.innerHTML = `<img class="ico-card" src="img/card.svg?v=2" alt=""> Купить за ${fmt(u.cards)} Карт`;
+            b.innerHTML = `<img class="ico-card" src="img/bar.svg?v=1" alt=""> Купить за ${fmt(u.cards)} слитков`;
             b.onclick = async () => {
-                if (this.p.cards < u.cards) return this.toast(`Нужно ещё ${fmt(u.cards - this.p.cards)} Карт — их дают девушки на обочине`);
+                if (this.p.cards < u.cards) return this.toast(`Нужно ещё ${fmt(u.cards - this.p.cards)} слитков — их дают девушки на обочине`);
                 if (b.disabled) return;
                 b.disabled = true;
                 const r = await prize.cardBuy(u.srv);
                 b.disabled = false;
-                if (r?.status === 402) { this.p.setCards(r.cards || 0); return this.toast(`Нужно ещё ${fmt(u.cards - (r.cards || 0))} Карт`); }
+                if (r?.status === 402) { this.p.setCards(r.cards || 0); return this.toast(`Нужно ещё ${fmt(u.cards - (r.cards || 0))} слитков`); }
                 if (r?.status === 200) this.p.setCards(r.cards);
                 else if (!this.p.payCards(u.cards)) return; // сервер не ответил (не в Telegram) — покупка локально
                 this.p.unlockHero(c.id);
@@ -871,7 +877,7 @@ export class Hub {
             n.innerHTML = `<div class="card-main"><h3>${t}</h3><p>${p}</p></div>`;
             box.append(n);
         };
-        head("Горилла-кладовщик", `«Бегать на голодный организм — это к Мизулиной. Затарься.» Бусты — за USDT. В забеге они справа кнопками: нажал — сработал, до ${BOOST_LIMIT} за забег.`);
+        head("Горилла-кладовщик", `«Бегать на голодный организм — это к Инфоцыгану. Затарься.» Бусты — за золото. В забеге они справа кнопками: нажал — сработал, до ${BOOST_LIMIT} за забег.`);
         for (const it of BOOSTS) {
             const have = this.p.data.next[it.id] || 0;
             box.append(this.storeCard(it, have ? `На следующие забеги: ${have}` : "", this.priceButton({ coins: it.price }, () => {
@@ -880,20 +886,20 @@ export class Hub {
             })));
         }
         // «За Карты» (economy_v7): редкая валюта с девушек у края дороги, срабатывает сама в следующем забеге
-        head(`<img class="ico-card" src="img/card.svg?v=2" alt=""> За Карты · у тебя ${this.p.cards}`, this.p.cards ? "Покупка срабатывает сама в следующем забеге. Обмена на USDT нет."
+        head(`<img class="ico-card" src="img/bar.svg?v=1" alt=""> За слитки · у тебя ${this.p.cards}`, this.p.cards ? "Покупка срабатывает сама в следующем забеге. Обмена на золото нет."
             : "Карты выдают девушки на обочине. Пробегай рядом — и забирай");
         const perks = (this.p.data.cardPerks ||= {});
         for (const c of CARD_SHOP) {
             const b = document.createElement("button");
             b.className = "btn-small btn-card";
-            b.innerHTML = `<img class="ico-card" src="img/card.svg?v=2" alt=""> ${c.cards}`;
+            b.innerHTML = `<img class="ico-card" src="img/bar.svg?v=1" alt=""> ${c.cards}`;
             b.onclick = async () => {
-                if (this.p.cards < c.cards) return this.toast(`Нужно ещё ${c.cards - this.p.cards} Карт`);
+                if (this.p.cards < c.cards) return this.toast(`Нужно ещё ${c.cards - this.p.cards} слитков`);
                 if (b.disabled) return;
                 b.disabled = true;
                 const r = await prize.cardBuy(c.srv); // цену и баланс решает сервер; не ответил — покупка локально
                 b.disabled = false;
-                if (r?.status === 402) return this.toast(`Нужно ещё ${c.cards - (r.cards || 0)} Карт`);
+                if (r?.status === 402) return this.toast(`Нужно ещё ${c.cards - (r.cards || 0)} слитков`);
                 if (r?.status === 200) { this.p.setCards(r.cards); this.p.data.cardPerksSrv = r.perks || {}; } // перк хранит сервер
                 else { this.p.payCards(c.cards); perks[c.id] = (perks[c.id] || 0) + 1; }
                 this.p.save();
@@ -901,7 +907,7 @@ export class Hub {
                 this.toast(`${c.name} — в следующем забеге`);
                 this.render();
             };
-            const sc = this.storeCard({ name: c.name, text: c.text, art: "img/card_art.svg?v=2" }, (prize.online ? this.p.data.cardPerksSrv?.[c.srv] : perks[c.id]) ? `На следующие забеги: ${prize.online ? this.p.data.cardPerksSrv[c.srv] : perks[c.id]}` : "", b);
+            const sc = this.storeCard({ name: c.name, text: c.text, art: "img/bar_art.svg?v=1" }, (prize.online ? this.p.data.cardPerksSrv?.[c.srv] : perks[c.id]) ? `На следующие забеги: ${prize.online ? this.p.data.cardPerksSrv[c.srv] : perks[c.id]}` : "", b);
             sc.querySelector(".btn-real")?.remove(); // настоящих «Карт» в магазине нет
             box.append(sc);
         }
@@ -1002,7 +1008,7 @@ export class Hub {
             b.innerHTML = `${ICON.usdt} ${fmt(price.coins)}`;
             b.disabled = this.p.usdt < price.coins;
             b.onclick = () => {
-                if (!this.p.pay({ usdt: price.coins })) return this.toast("USDT маловато. Пробеги ещё главу — Горилла подождёт.");
+                if (!this.p.pay({ usdt: price.coins })) return this.toast("Золота маловато. Пробеги ещё главу — Горилла подождёт.");
                 this.game.audio.play("buy");
                 onBuy();
                 this.render();
@@ -1120,13 +1126,13 @@ export class Hub {
 
     itemIcon(k) {
         // картинки наград (img/cases/items) могут быть ещё не загружены — тогда монета-заглушка вместо битой иконки
-        const img = (src, cls = "item-ico") => `<img class="${cls}" src="${src}" alt="" draggable="false" onerror="this.outerHTML='<span class=&quot;${cls} ico-fallback&quot;>₮</span>'">`;
+        const img = (src, cls = "item-ico") => `<img class="${cls}" src="${src}" alt="" draggable="false" onerror="this.outerHTML='<span class=&quot;${cls} ico-fallback&quot;>🪙</span>'">`;
         if (k === "all") { // монета + веер баночек (Тестобустер, Холин)
             const j = (id) => BOOSTS.find((b) => b.id === id)?.art;
             return `<span class="item-ico ico-all">${img(j("berserk"), "j j1")}${img(j("fokus"), "j j2")}${img(CASE_ITEM_ART.usdt_s, "c")}</span>`;
         }
         if (k === "nss") return img("img/nss-coin.webp?v=2");
-        if (k === "cards") return img("img/card_art.svg?v=2");
+        if (k === "cards") return img("img/bar_art.svg?v=1");
         if (k.startsWith("boost")) {
             const b = BOOSTS.find((x) => x.id === k.split(":")[1]);
             return b ? img(b.art) : `<span class="item-ico ico-all ico-boosts">${img(BOOSTS[0].art, "j j1")}${img(BOOSTS[4].art, "j j2")}</span>`;
@@ -1165,10 +1171,10 @@ export class Hub {
 
     // подписи — две строки (captions.md), тысячи через неразрывный пробел
     lines(d) {
-        const n = (x) => `${String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")}\u00a0USDT`;
+        const n = (x) => `${String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} золота`;
         const sum = d.amount || (d.usdt ? d.usdt[1] : 0);
         if (d.nss) return [`+${d.nssN ?? d.nss[1]} NSS`, d.sub || "промокодная валюта"];
-        if (d.cards) { const c = d.cardsN ?? (Array.isArray(d.cards) ? d.cards[1] : d.cards); return [`+${c} ${c === 1 ? "Карта" : "Карты"}`, "редкая валюта"]; }
+        if (d.cards) { const c = d.cardsN ?? (Array.isArray(d.cards) ? d.cards[1] : d.cards); return [`+${c} ${c === 1 ? "Слиток" : "Слитка"}`, "редкая валюта"]; }
         if (d.level) return d.maxed ? [n(3000), "вместо уровня"] : ["+1 уровень", "прокачки"];
         if (d.all) return [n(sum), "+ все бусты"];
         if (d.boosts) { const b = d.boost && BOOSTS.find((x) => x.id === d.boost); return b ? [b.name, "добавка"] : [`${d.boosts} добавки`, "случайные"]; }
@@ -1344,7 +1350,7 @@ export class Hub {
         if (d.level) {
             const id = d.up || pick(Object.keys(UPGRADES));
             if (this.p.levelUp(id)) got.push(`${UPGRADES[id].name}: уровень ${this.p.level(id)}`);
-            else { this.p.gift(3000); got.push("прокачка уже на максимуме — 3 000 USDT"); }
+            else { this.p.gift(3000); got.push("прокачка уже на максимуме — 3 000 золота"); }
         }
         return [this.label(d), got.length ? `(${got.join(", ")})` : ""].join(" ");
     }

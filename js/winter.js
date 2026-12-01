@@ -141,7 +141,7 @@ function winterize(g, W, H, seed, emissive) {
 // Обменник: тёмная вывеска с неоновой надписью, за стеклом тёплый зал и табло курса; emissive — только то, что светится
 function exchangeTexture(kind, emissive) {
     return texture(1024, 640, (g, W, H) => {
-        const neon = kind === 'p2p' ? '#ffb347' : '#48e0ff', title = kind === 'p2p' ? 'P2P ОБМЕН' : 'ОБМЕН ВАЛЮТ';
+        const neon = kind === 'p2p' ? '#ffb347' : '#48e0ff', title = kind === 'p2p' ? 'ЗОЛОТО' : 'БРОКЕР';
         g.fillStyle = emissive ? '#000' : '#1b2436'; g.fillRect(0, 0, W, H);
         const top = H * .3;
         const hall = g.createLinearGradient(0, top, 0, H); // зал за стеклом: тёплый свет и стойка
@@ -151,7 +151,7 @@ function exchangeTexture(kind, emissive) {
         g.fillStyle = '#05070c'; g.fillRect(W * .58, top + 60, W * .34, H * .3); // табло курса
         g.font = '700 46px Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
         g.shadowColor = '#ffcf3a'; g.shadowBlur = 12; g.fillStyle = '#ffd84a';
-        g.fillText('USDT  94.20', W * .6, top + 105); g.fillText('RUB  ⇄  USDT', W * .6, top + 165);
+        g.fillText('ЗОЛОТО ▲ 0,8%', W * .6, top + 105); g.fillText('АКЦИИ  ▼ 0,3%', W * .6, top + 165);
         g.shadowBlur = 0;
         if (!emissive) { // рамы витрины и плакат
             g.fillStyle = '#121a28';
@@ -167,7 +167,7 @@ function exchangeTexture(kind, emissive) {
         g.shadowBlur = 8; g.fillStyle = '#ffffff'; g.globalAlpha = .55; g.fillText(title, W / 2, top * .55); g.globalAlpha = 1;
         g.shadowBlur = 0;
         g.font = '700 30px Arial, sans-serif'; g.fillStyle = emissive ? '#555' : '#c6d4ea';
-        g.fillText('USDT · RUB · 24/7', W / 2, top * .9);
+        g.fillText('АКЦИИ · ЗОЛОТО · ВАЛЮТА', W / 2, top * .9);
         winterize(g, W, H, kind === 'p2p' ? 41 : 17, emissive);
     });
 }
@@ -177,7 +177,7 @@ function bladeTexture(kind) {
     return texture(256, 320, (g, W, H) => {
         const look = {
             sber: ['#1a9f45', '#ffffff', 'СБЕР', 'БАНК'], alfa: ['#e8262f', '#ffffff', 'А', 'АЛЬФА'],
-            obmen: ['#0d1422', '#48e0ff', 'ОБМЕН', '₮ ⇄ ₽'], p2p: ['#0d1422', '#ffb347', 'P2P', 'ОБМЕН'],
+            obmen: ['#0d1422', '#48e0ff', 'БИРЖА', '▲ ▼'], p2p: ['#0d1422', '#ffb347', 'ЗОЛОТО', 'AU'],
         }[kind];
         g.fillStyle = '#1c2738'; g.fillRect(0, 0, W, H);
         g.fillStyle = look[0]; g.fillRect(14, 14, W - 28, H - 28);

@@ -47,6 +47,6 @@ test('обучение начинается с предупреждения: и�
     const first = GUIDE_STEPS[0], text = first.items.flat().join(' ');
     assert.equal(first.notice, true);
     assert.equal(first.target, undefined);
-    for (const word of ['USDT', 'NSS', 'Карты', 'БАДы', 'нельзя вывести', 'промокоды']) assert.ok(text.includes(word), word);
+    for (const word of ['Золото', 'NSS', 'Слитки', 'БАДы', 'нельзя вывести', 'промокоды']) assert.ok(text.includes(word), word);
     assert.equal(GUIDE_STEPS.filter(step => step.notice).length, 1);
 });

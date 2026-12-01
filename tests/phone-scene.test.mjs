@@ -19,7 +19,7 @@ test('телефон следует за кистью, падает и удал�
         let done = 0;
         const cut = new PhoneScene({ scene, rat, camera: new THREE.PerspectiveCamera() }, () => done++);
         assert.ok(screenText.includes('ГОРИЛЛА'));
-        assert.ok(screenText.includes('Ты можешь бежать'));
+        assert.ok(screenText.includes('Деньги на вкладе'));
         assert.equal(cut.bodyMat.depthTest, false);
         assert.equal(cut.screenMat.depthTest, false);
         assert.ok(cut.phone.children[1].renderOrder > cut.phone.children[0].renderOrder);

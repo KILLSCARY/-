@@ -364,3 +364,12 @@ test("вкладка друзей: только связи по приглаше
     assert.equal(top[0].id, "204");
     assert.deepEqual((await run(store, "top", { initData: init(206) }, T0)).json.friends, []);
 });
+
+test("события «Тренажёра» сохраняются, чужие префиксы — нет; знания попадают в заявку", async () => {
+    const store = memoryStore(), d = init(42);
+    assert.equal((await run(store, "event", { initData: d, event: "learn:g-arb" }, T0)).status, 200);
+    assert.equal((await run(store, "event", { initData: d, event: "hack:g-arb" }, T0)).status, 400);
+    assert.ok((await store.events("42"))["learn:g-arb"]);
+    const { leadText } = await import("../api/_lib/leads.mjs");
+    assert.match(leadText({ id: 42, user: { first_name: "Игрок" } }, { contact: "@x", knowledge: "Трейдер, пройдено 5 из 11" }), /Знания \(Тренажёр\):<\/b> Трейдер, пройдено 5 из 11/);
+});

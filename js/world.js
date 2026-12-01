@@ -161,7 +161,7 @@ const FACADE_WALLS = [
     { wall: "#5a3f3a", brick: "rgba(26,12,10,.22)", trim: "#8d6c62", base: "#2f2220" },
 ];
 const FACADE_LIGHTS = [["#ffe0a0", "#f29c3f"], ["#ffc88a", "#e8703a"], ["#fff0c4", "#f5b45a"], ["#ffd0e0", "#e0608a"], ["#c8ecff", "#5aa8e0"]];
-const SHOP_SIGNS = [["СБЕРБАНК", "#2fe06a"], ["АЛЬФА-БАНК", "#ff4a3a"], ["ОБМЕН 24/7", "#35f0a8"], ["ШАУРМА", "#ffb03a"], ["АПТЕКА", "#44e07a"], ["ЛОМБАРД", "#ffd84a"], ["КАФЕ", "#ff6a8a"], ["ЦВЕТЫ", "#ff7ad8"], ["РЕМОНТ", "#5ac8ff"], ["24 ЧАСА", "#ff5a4a"]];
+const SHOP_SIGNS = [["СБЕРБАНК", "#2fe06a"], ["АЛЬФА-БАНК", "#ff4a3a"], ["БРОКЕР", "#35f0a8"], ["ШАУРМА", "#ffb03a"], ["АПТЕКА", "#44e07a"], ["ЛОМБАРД", "#ffd84a"], ["КАФЕ", "#ff6a8a"], ["ЦВЕТЫ", "#ff7ad8"], ["РЕМОНТ", "#5ac8ff"], ["24 ЧАСА", "#ff5a4a"]];
 
 function paintWindow(c, x, y, w, h, pal, rand, m) {
     const lit = rand() < 0.34, ac = !lit && rand() < 0.14;
@@ -376,6 +376,23 @@ function usdtTexture(label, bg, fg) {
     });
 }
 
+// Лицо 3D-монеты игровой валюты «золото»: золото и три растущие свечи (вместо логотипа Tether из coin_usdt.glb).
+// Текстура glTF — без переворота по Y, поэтому flipY = false, как у исходной.
+export function goldTexture() {
+    const tex = canvasTex(256, 256, (g) => {
+        g.fillStyle = "#f2c94c"; g.fillRect(0, 0, 256, 256);
+        g.strokeStyle = "#c9971e"; g.lineWidth = 8;
+        g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = g.strokeStyle = "#5a3a00"; g.lineWidth = 7; g.lineCap = "round";
+        for (const [x, top, y, h, bottom] of [[80, 96, 122, 50, 190], [128, 70, 92, 66, 176], [176, 46, 66, 66, 150]]) {
+            g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke();
+            g.fillRect(x - 15, y, 30, h);
+        }
+    });
+    tex.flipY = false;
+    return tex;
+}
+
 function signTexture(text) {
     return canvasTex(256, 64, (g, w, h) => {
         for (let i = 0; i < 8; i++) {
@@ -402,7 +419,7 @@ function neonTexture(text) {
         g.shadowColor = "#ff2040";
         g.shadowBlur = 14;
         g.fillStyle = "#ffd0d6";
-        g.fillText(text, w / 2, h / 2);
+        g.fillText(text, w / 2, h / 2, w - 12); // длинное слово сжимается, а не вылезает за вывеску
     });
 }
 
@@ -589,7 +606,7 @@ export class World {
             redLamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.5, 0.4) }),
             sodium: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.7) }),
             pole: std({ color: 0x2b2624, roughness: 0.6, metalness: 0.7 }),
-            neon: ["ОБМЕН 24/7", "P2P", "USDT", "КРИПТА", "КУРС ₮"].map((t) => new THREE.MeshBasicMaterial({
+            neon: ["БИРЖА", "АКЦИИ", "ЗОЛОТО", "КОТИРОВКИ", "ФЬЮЧЕРСЫ"].map((t) => new THREE.MeshBasicMaterial({
                 map: neonTexture(t), transparent: true, color: new THREE.Color(2.5, 1.2, 1.3), depthWrite: false,
             })),
             dumpster: std({ ...iron, color: 0x3c5244, metalness: 0.7, roughness: 1 }),
@@ -603,7 +620,7 @@ export class World {
             chrome: std({ color: 0xdddddd, roughness: 0.15, metalness: 1 }),
             headlight: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.5, 4) }),
             taillight: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.2, 0.2) }),
-            coin: std({ map: usdtTexture("₮", "#26a17b", "#fff"), metalness: 0.5, roughness: 0.3, emissive: 0x1a6a4a, emissiveIntensity: 0.6 }),
+            coin: std({ map: goldTexture(), metalness: 0.5, roughness: 0.3, emissive: 0x6a4a00, emissiveIntensity: 0.6 }),
             coinEdge: std({ color: 0x1d7a5d, metalness: 0.9, roughness: 0.25 }),
             boost: std({ map: usdtTexture("×2", "#e9b730", "#3a2500"), metalness: 0.6, roughness: 0.3, emissive: 0x8a6000, emissiveIntensity: 0.8 }),
             boostEdge: std({ color: 0xb8860b, metalness: 1, roughness: 0.2 }),
@@ -1720,6 +1737,7 @@ export class World {
         const t = this.modelFor(boost ? "boost" : "coin");
         if (t && !boost) {
             if (!this.coinBatch) {
+                t.traverse((o) => { if (o.isMesh && o.material.map) { o.material.map = goldTexture(); o.material.needsUpdate = true; } });
                 this.coinBatch = CoinBatch.fromTemplate(t);
                 if (this.coinBatch) this.scene.add(this.coinBatch.mesh);
             }

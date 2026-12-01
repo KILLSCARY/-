@@ -20,7 +20,7 @@ function phoneScreen(hero) {
     const tex = new THREE.CanvasTexture(canvas); tex.encoding = THREE.sRGBEncoding;
     tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     const FONT = '"Inter Tight", Arial, sans-serif', DISPLAY = '"Unbounded", "Arial Black", sans-serif';
-    const lines = [hero ? `${hero},` : '', hero ? 'ты можешь бежать' : 'Ты можешь бежать', 'от жизни. А можешь', 'научиться видеть', 'возможности.', '', 'Встретимся на', 'станции «Обмен».'].filter((l, i) => l || i);
+    const lines = [hero ? `${hero},` : '', hero ? 'деньги на вкладе' : 'Деньги на вкладе', 'лежат спокойно.', 'Хочешь понять,', 'как работает биржа?', '', 'Встретимся на', 'станции «Биржа».'].filter((l, i) => l || i);
     const draw = (photo) => {
         ctx.clearRect(0, 0, W, H);
         ctx.save();
@@ -33,7 +33,7 @@ function phoneScreen(hero) {
         ctx.textAlign = 'right'; ctx.fillText('5G', 468, 52);
         // шапка чата
         ctx.fillStyle = '#1f1f25'; ctx.fillRect(0, 76, W, 118);
-        ctx.fillStyle = '#e3343a'; ctx.fillRect(0, 192, W, 3);
+        ctx.fillStyle = '#12a898'; ctx.fillRect(0, 192, W, 3);
         ctx.save(); ctx.beginPath(); ctx.arc(76, 135, 42, 0, Math.PI * 2); ctx.clip();
         ctx.fillStyle = '#34343c'; ctx.fillRect(34, 93, 84, 84);
         if (photo) { const k = photo.height * 0.7, sx = (photo.width - k) / 2; ctx.drawImage(photo, sx, photo.height * 0.08, k, k, 34, 93, 84, 84); }
@@ -50,7 +50,7 @@ function phoneScreen(hero) {
         // поле ввода
         ctx.textAlign = 'left'; ctx.fillStyle = '#1f1f25'; round(28, 900, 372, 76, 38); ctx.fill();
         ctx.fillStyle = '#8d8d98'; ctx.font = `500 28px ${FONT}`; ctx.fillText('Сообщение', 60, 948);
-        ctx.fillStyle = '#e3343a'; ctx.beginPath(); ctx.arc(442, 938, 38, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#12a898'; ctx.beginPath(); ctx.arc(442, 938, 38, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(428, 916); ctx.lineTo(464, 938); ctx.lineTo(428, 960); ctx.closePath(); ctx.fill();
         ctx.restore();
         tex.needsUpdate = true;
@@ -96,7 +96,7 @@ export class PhoneScene {
         game.scene.add(this.phone);
         this.start = new THREE.Vector3(); this.pos = new THREE.Vector3();
         this.ui = document.getElementById('phone-cutscene');
-        this.ui.querySelector('.phone-cutscene-top').textContent = 'ГЛАВА 1 · ВЫХОД ИЗ СИСТЕМЫ';
+        this.ui.querySelector('.phone-cutscene-top').textContent = 'ГЛАВА 1 · ВЫХОД СО ВКЛАДА';
         this.caption = document.getElementById('phone-cutscene-text');
         this.ui.hidden = false;
         this.caption.textContent = '';

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-    <title>Покоритель P2P 3.0</title>
+    <title>Покоритель Московской Биржи · Не Сущий CRYPTO</title>
     <meta name="theme-color" content="#000000">
     <link rel="stylesheet" href="css/style.css">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -14,17 +14,19 @@
     <!-- стартовая загрузка: видна сразу (до скриптов), пока не загрузятся герой, улица и модели -->
     <div id="boot" class="boot">
         <p class="boot-kick">Игра к курсу</p>
-        <h1 class="boot-title">Покоритель<span>P2P 3.0</span></h1>
+        <h1 class="boot-title">Покоритель<span>Московской Биржи</span></h1>
         <p class="boot-pct" id="boot-pct">0<small>%</small></p>
         <div class="boot-seg" id="boot-seg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <p class="boot-sub" id="boot-sub">Загружаем улицу…</p>
         <p class="boot-tip" id="boot-tip"></p>
     </div>
-    <!-- Иконка Tether (USDT): используется через <use href="#ico-usdt"> -->
+    <!-- Иконка игровой валюты «золото»: золотая монета со свечами графика. Используется через <use href="#ico-usdt"> -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <symbol id="ico-usdt" viewBox="0 0 32 32">
-            <circle cx="16" cy="16" r="16" fill="#26A17B"/>
-            <path fill="#fff" d="M17.9 17.9c-.1 0-.7.1-2 .1-1.1 0-1.8 0-2.1-.1-3.9-.2-6.8-.9-6.8-1.7s2.9-1.5 6.8-1.7v2.7c.3 0 1 .1 2.1.1 1.3 0 1.9-.1 2-.1v-2.7c3.9.2 6.8.9 6.8 1.7s-2.9 1.5-6.8 1.7zm0-3.6v-2.4h5.4V8.3H8.6v3.6H14v2.4c-4.4.2-7.7 1.1-7.7 2.1s3.3 1.9 7.7 2.1v7.7h3.9v-7.7c4.4-.2 7.7-1.1 7.7-2.1s-3.3-1.9-7.7-2.1z"/>
+            <circle cx="16" cy="16" r="16" fill="#F2C94C"/>
+            <circle cx="16" cy="16" r="13.2" fill="none" stroke="#C9971E" stroke-width="1.4"/>
+            <path stroke="#5A3A00" stroke-width="1.6" stroke-linecap="round" d="M10 11v13M16 8v14M22 5.5v13"/>
+            <path fill="#5A3A00" d="M8.2 15h3.6v6H8.2zM14.2 11h3.6v8h-3.6zM20.2 8h3.6v8h-3.6z"/>
         </symbol>
         <symbol id="ico-gem" viewBox="0 0 32 32">
             <circle cx="16" cy="16" r="16" fill="#35e39b"/>
@@ -36,7 +38,7 @@
     <section id="menu" class="screen">
         <div class="hub" data-tab="run">
             <div class="hub-top">
-                <span class="cur plate"><span class="plate-in"><svg class="ico-usdt" aria-label="USDT"><use href="#ico-usdt"/></svg><b id="w-usdt">0</b><i class="cur-sep"></i><img class="ico-nss" src="img/nss-coin.webp?v=2" alt="NSS"><b id="w-nss" class="nss">0</b><i class="cur-sep"></i><img class="ico-card" src="img/card.svg?v=2" alt="Карты"><b id="w-cards">0</b></span></span>
+                <span class="cur plate"><span class="plate-in"><svg class="ico-usdt" aria-label="Золото"><use href="#ico-usdt"/></svg><b id="w-usdt">0</b><i class="cur-sep"></i><img class="ico-nss" src="img/nss-coin.webp?v=2" alt="NSS"><b id="w-nss" class="nss">0</b><i class="cur-sep"></i><img class="ico-card" src="img/bar.svg?v=1" alt="Слитки"><b id="w-cards">0</b></span></span>
                 <span class="hub-best plate"><span class="plate-in"><span>Рекорд</span><b id="menu-best">0</b></span></span>
                 <button id="btn-settings" class="gear plate" aria-label="Настройки"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
             </div>
@@ -48,11 +50,12 @@
             <!-- Главная (вариант C «Клуб»): слово-логотип, пронумерованные плитки 01–05 -->
             <div class="view" id="view-run">
                 <div class="brand">
-                    <h1 class="word">Покоритель <span class="brand-row"><span class="brand-plate">P2P 3.0</span><span class="brand-sub">Игра<span>к курсу</span></span></span></h1>
+                    <h1 class="word">Покоритель <span class="brand-row"><span class="brand-plate">МОСКОВСКОЙ БИРЖИ</span><span class="brand-sub">Не Сущий<span>CRYPTO</span></span></span></h1>
                 </div>
                 <div class="grow"></div>
                 <div class="tiles" id="tiles">
                     <button id="btn-play" class="tile tile-run"><span class="n">01</span><span class="run-text"><span class="tile-name" id="play-label">Забег</span><span class="tile-sub" id="play-hero"></span></span><span class="arr" aria-hidden="true">→</span></button>
+                    <button class="tile tile-learn" data-go="learn"><svg class="tl-spark" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tl-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6aebdf" stop-opacity=".35"/><stop offset="1" stop-color="#6aebdf" stop-opacity="0"/></linearGradient></defs><path d="M0 58 C20 56 30 48 48 50 S78 60 96 46 S126 30 144 38 S174 44 192 26 S222 12 240 20 S270 10 300 4 L300 70 L0 70Z" fill="url(#tl-fill)"/><path d="M0 58 C20 56 30 48 48 50 S78 60 96 46 S126 30 144 38 S174 44 192 26 S222 12 240 20 S270 10 300 4" fill="none" stroke="#6aebdf" stroke-width="2" stroke-opacity=".7"/></svg><span class="tl-ico" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 7v18M16 4v20M24 9v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5.5" y="12" width="5" height="9" rx="1.2" fill="#ff6b6f"/><rect x="13.5" y="8" width="5" height="11" rx="1.2" fill="#35e39b"/><rect x="21.5" y="11" width="5" height="8" rx="1.2" fill="#35e39b"/></svg></span><span class="tl-text"><span class="tile-name">Тренажёр</span><span class="tl-sub" id="tile-learn-sub"></span></span><span class="tl-ring" id="tile-learn-ring"><b id="tile-learn-n">0</b><i>из 11</i></span></button>
                     <button class="tile tile-heroes" data-go="heroes"><span class="n">02</span><span><span class="tile-name">Герои</span><span class="tile-sub" id="tile-heroes-sub"></span></span><span class="thumb" id="tile-heroes-thumb"></span></button>
                     <button class="tile" data-go="cases"><span class="n">03</span><span><span class="tile-name">Кейсы</span><span class="tile-sub" id="tile-cases-sub"></span></span></button>
                     <button class="tile" data-go="shop"><b class="badge" id="tile-shop-badge" hidden>1</b><span class="n">04</span><span><span class="tile-name">NS Store</span><span class="tile-sub" id="tile-shop-sub"></span></span></button>
@@ -80,6 +83,15 @@
                 <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Игра</p></div>
                 <h2 class="sheet-title">Настройки</h2>
                 <div id="settings-list" class="cards"></div>
+            </div>
+            <!-- Тренажёр: уроки и мини-игры про биржу (js/learn.js) -->
+            <div class="view sheet" id="view-learn" hidden>
+                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Тренажёр</p></div>
+                <h2 class="sheet-title">Тренажёр биржи</h2>
+                <p class="sheet-sub">Лонг, шорт, плечо и арбитраж — простым языком и на учебных деньгах. За каждый шаг — золото.</p>
+                <div class="learn-rank" id="learn-rank"></div>
+                <p class="learn-note" id="learn-note"></p>
+                <div id="learn-list" class="cards"></div>
             </div>
             <div class="view sheet" id="view-shop" hidden>
                 <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Смена и промокоды</p></div>
@@ -119,7 +131,7 @@
             <div class="view sheet" id="view-chapters" hidden>
                 <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Сюжет</p></div>
                 <h2 class="sheet-title">Главы</h2>
-                <p class="sheet-sub">Глава открывается, когда за все забеги заработано нужное число USDT. Покупки прогресс не отнимают.</p>
+                <p class="sheet-sub">Глава открывается, когда за все забеги заработано нужное количество золота. Покупки прогресс не отнимают.</p>
                 <div id="chapter-list" class="cards"></div>
             </div>
 
@@ -128,6 +140,14 @@
 
     <!-- Открытие кейса -->
     <!-- Открытие кейса: кейс трясётся на фоне лучей → вспышка → лента наград → приз -->
+    <!-- Тренажёр: урок или мини-игра поверх меню (js/learn.js, js/minigames.js) -->
+    <section id="learn-play" class="screen" hidden>
+        <div class="lp">
+            <div class="lp-head"><button class="back" id="lp-close" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label" id="lp-label"></p><div class="lp-dots" id="lp-dots"></div></div>
+            <div class="lp-body" id="lp-body"></div>
+            <p class="lp-note" id="lp-note"></p>
+        </div>
+    </section>
     <section id="case-open" class="screen" hidden>
         <div class="co" id="co">
             <div class="co-rays" aria-hidden="true"></div>
@@ -245,7 +265,7 @@
     <div id="gorilla" class="talk" hidden><i class="t-face" id="g-face"></i><div class="t-bubble"><b id="g-who">Горилла</b><p id="g-text"></p></div></div>
     <div id="fade" class="fade"></div>
     <section id="phone-cutscene" class="phone-cutscene" hidden aria-label="Сюжетная сцена">
-        <div class="phone-cutscene-top">ГЛАВА 1 · ВЫХОД ИЗ СИСТЕМЫ</div>
+        <div class="phone-cutscene-top">ГЛАВА 1 · ВЫХОД СО ВКЛАДА</div>
         <button id="phone-cutscene-skip" class="phone-cutscene-skip" hidden>Пропустить ›</button>
         <p id="phone-cutscene-text" class="phone-cutscene-text" aria-live="polite"></p>
     </section>
@@ -275,9 +295,9 @@
         <p class="ob-note" id="ak-note"></p>
     </div></div>
     <div id="final" class="modal ob" hidden><div class="modal-card ob-card res-card res-win">
-        <div class="res-head"><div class="sl-ph sw-ph" id="fn-ph"><b>10 USDT</b></div><div><p class="label">Воронка пройдена</p><h2 class="res-title" id="fn-title">Ты прошёл Воронку до конца</h2></div></div>
+        <div class="res-head"><div class="sl-ph sw-ph" id="fn-ph"><b>10 золота</b></div><div><p class="label">Воронка пройдена</p><h2 class="res-title" id="fn-title">Ты прошёл Воронку до конца</h2></div></div>
         <p class="sheet-sub" id="fn-text"></p>
-        <button id="btn-fn" class="btn btn-main btn-shine">Забрать 10 USDT, записаться на созвон</button>
+        <button id="btn-fn" class="btn btn-main btn-shine">Забрать 10 золота, записаться на созвон</button>
         <button id="btn-fn-menu" class="btn">В меню</button>
     </div></div>
     <!-- задержание: мигалки по краям и штамп -->
@@ -300,8 +320,8 @@
     <section id="hud" class="screen" hidden>
         <div class="hud-top">
             <div class="ticker">
-                <div class="tk tk-usdt"><span class="tk-cap">USDT</span><b><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg><span id="hud-usdt">0</span></b></div>
-                <div class="tk tk-cards"><span class="tk-cap">Карты</span><b><img class="ico-card" src="img/card.svg?v=2" alt=""><span id="hud-cards">0</span></b></div>
+                <div class="tk tk-usdt"><span class="tk-cap">Золото</span><b><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg><span id="hud-usdt">0</span></b></div>
+                <div class="tk tk-cards"><span class="tk-cap">Слитки</span><b><img class="ico-card" src="img/bar.svg?v=1" alt=""><span id="hud-cards">0</span></b></div>
                 <div class="tk tk-score"><span class="tk-cap">Очки</span><b id="hud-score">0</b></div>
             </div>
             <button id="btn-sound" class="icon" aria-label="Звук" aria-pressed="true">
@@ -314,6 +334,8 @@
         <div id="hud-fx" class="hud-fx" aria-live="polite"></div>
         <!-- буквы слова на дороге (LETTERS): показывается на пару секунд, когда подобрал букву -->
         <div id="head-text" class="head-text" hidden></div>
+        <!-- подсказка про девушку со слитком (js/cards.js hint): под репликами персонажей -->
+        <div id="bar-hint" class="bar-hint" hidden><img src="img/bar.svg?v=1" alt=""><span></span></div>
         <div id="word" class="road-word" hidden aria-live="polite"></div>
         <!-- умение героя: один раз за забег -->
         <!-- внизу по центру: бусты из NS Store (тап — сработал) и умение героя -->
@@ -366,24 +388,26 @@
                 <p id="over-best" class="best"></p>
             </div>
             <div class="over-stats">
-                <div class="st o-in" style="--i:2"><span class="n">01</span><b id="over-usdt">0</b><span class="st-cap"><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg>USDT</span></div>
-                <div class="st o-in" style="--i:3"><span class="n">★</span><b id="over-cards">0</b><span class="st-cap"><img class="ico-card" src="img/card.svg?v=2" alt="">карты</span></div>
+                <div class="st o-in" style="--i:2"><span class="n">01</span><b id="over-usdt">0</b><span class="st-cap"><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg>золото</span></div>
+                <div class="st o-in" style="--i:3"><span class="n">★</span><b id="over-cards">0</b><span class="st-cap"><img class="ico-card" src="img/bar.svg?v=1" alt="">слитки</span></div>
                 <div class="st o-in" style="--i:3"><span class="n">02</span><b id="over-dist">0</b><span class="st-cap">метров</span></div>
             </div>
             <p id="over-wallet" class="wallet-line o-in" style="--i:5"></p>
             <p id="over-friend" class="over-friend o-in" style="--i:5" hidden></p>
             <div id="over-phrase" class="phrase-card o-in" style="--i:5" hidden></div>
+            <!-- «Урок за минуту»: следующий урок «Тренажёра» или повторение (js/learn.js overCard) -->
+            <div id="over-lesson" class="over-lesson o-in" style="--i:5" hidden></div>
             <button id="btn-appeal" class="appeal o-in" style="--i:6" hidden>
                 <svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg>
                 <span class="appeal-text"><b>Апелляция</b><span id="appeal-sub">Продолжить с того же места</span></span>
-                <span class="price" id="appeal-price">1500 USDT</span>
+                <span class="price" id="appeal-price">1500 золота</span>
             </button>
             <button id="btn-again" class="btn btn-main btn-shine o-in" style="--i:7">Ещё раз</button>
             <div class="over-row o-in" style="--i:8">
                 <button id="btn-over-menu" class="btn">В меню</button>
                 <button id="btn-share" class="btn">Поделиться</button>
             </div>
-            <button id="btn-course" class="btn btn-ghost o-in" style="--i:9">Научиться P2P по-настоящему →</button>
+            <button id="btn-course" class="btn btn-ghost o-in" style="--i:9">Посчитать траекторию капитала →</button>
         </div>
     </section>
 

@@ -127,6 +127,15 @@ export class Profile {
         }
         if (now.trial?.until > (d.trial?.until || 0)) d.trial = { ...now.trial };
         if (now.leadContact && now.leadContact !== was.leadContact) d.leadContact = now.leadContact;
+        if (now.learn) {
+            const a = (d.learn ||= {}), b = now.learn;
+            a.done = { ...(a.done || {}), ...(b.done || {}) };
+            a.sent = { ...(a.sent || {}), ...(b.sent || {}) };
+            a.mistakes = { ...(a.mistakes || {}) };
+            for (const [id, k] of Object.entries(b.mistakes || {})) a.mistakes[id] = Math.max(a.mistakes[id] || 0, k);
+            a.time = Math.max(a.time || 0, b.time || 0);
+            if (b.opened) a.opened = Math.min(a.opened || b.opened, b.opened);
+        }
     }
 
     save() {

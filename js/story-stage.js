@@ -32,8 +32,8 @@ const PROPS = {
 };
 // вывески — поверх модели, своим шрифтом: на готовых моделях надписей нет
 const SIGNS = {
-    1: { title: 'ОБМЕН', sub: 'USDT · RUB · 24/7', x: 5.0, y: 3.15, z: 0, rotation: -Math.PI / 2, width: 2.4 },
-    3: { title: 'ШТАБ', sub: 'ПОСЛЕДНИЙ ЭКЗАМЕН', x: -5.6, y: 4.05, z: .4, rotation: Math.PI / 2 - .6, width: 3.8 },
+    1: { title: 'БИРЖА', sub: 'АКЦИИ · ЗОЛОТО · ВАЛЮТА', x: 5.0, y: 3.15, z: 0, rotation: -Math.PI / 2, width: 2.4 },
+    3: { title: 'ШТАБ', sub: 'ЭКЗАМЕН ИНАКОВА', x: -5.6, y: 4.05, z: .4, rotation: Math.PI / 2 - .6, width: 3.8 },
 };
 SIGNS.arrival = SIGNS.arrivalSolo = SIGNS[1];
 // план камеры: откуда (z — от центра сцены) и куда смотрит. Герой остаётся в кадре, сцена — рядом с ним
@@ -66,7 +66,7 @@ function drawSign(ctx, { title, sub }) {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#ffc861'; ctx.lineWidth = 10; ctx.strokeRect(14, 14, W - 28, H - 28);
     ctx.strokeStyle = 'rgba(255, 200, 97, .35)'; ctx.lineWidth = 3; ctx.strokeRect(30, 30, W - 60, H - 60);
-    ctx.fillStyle = '#e3343a'; ctx.fillRect(30, 228, W - 60, 62);
+    ctx.fillStyle = '#12a898'; ctx.fillRect(30, 228, W - 60, 62);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const gold = ctx.createLinearGradient(0, 50, 0, 200);
     gold.addColorStop(0, '#fff3c4'); gold.addColorStop(.55, '#ffd266'); gold.addColorStop(1, '#f2a93b');

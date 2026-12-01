@@ -948,7 +948,7 @@ export class Fight {
             const el = document.createElement("div");
             el.className = `f-result ${win ? "win" : "lose"}`;
             el.innerHTML = `<b>${win ? "ПОБЕДА" : "ПОРАЖЕНИЕ"}</b><span>${this.wins[0]} : ${this.wins[1]}</span><p></p><button class="btn btn-main">Дальше</button>`;
-            el.querySelector("p").textContent = win ? (this.maskOn ? "Горилла больше не прячется." : "Права P2P отстояны.") :`«${this.oppCfg.lines.lose}»`;
+            el.querySelector("p").textContent = win ? (this.maskOn ? "Горилла больше не прячется." : "Ещё один шаг к капиталу.") :`«${this.oppCfg.lines.lose}»`;
             $("fight").appendChild(el);
             this.g.audio?.play(win ? "record" : "crash");
             const go = () => { if (this.left) return; this.left = true; el.remove(); this.finish(); };

@@ -11,7 +11,7 @@ export function leadText(who, b) {
     const u = who.user || {};
     const name = [u.first_name, u.last_name].filter(Boolean).join(" ") || "Игрок";
     const lines = [
-        "<b>🎯 Заявка на разбор — «Покоритель P2P 3.0»</b>",
+        "<b>🎯 Заявка на разбор — «Покоритель Московской Биржи»</b>",
         `<b>Кто:</b> <a href="tg://user?id=${who.id}">${esc(name)}</a>${u.username ? ` (@${esc(u.username)})` : ""} · id ${who.id}`,
         `<b>Связь:</b> ${esc(clip(b.contact, 80)) || "—"}`,
     ];
@@ -22,6 +22,7 @@ export function leadText(who, b) {
     if (ph.length) lines.push(`<b>Кодовые фразы:</b> ${esc(ph.join(", "))}`);
     if (b.code) lines.push(`<b>Код типа:</b> ${esc(clip(b.code, 20))}`);
     if (b.progress) lines.push(`<b>Прогресс:</b> ${esc(clip(b.progress, 120))}`);
+    if (b.knowledge) lines.push(`<b>Знания (Тренажёр):</b> ${esc(clip(b.knowledge, 240))}`);
     return lines.join("\n");
 }
 

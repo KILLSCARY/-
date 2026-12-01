@@ -13,10 +13,10 @@ const RAYS = {
             vec2 p = (vUv - vec2(0.5, 0.47)) * vec2(aspect, 1.0);
             float a = atan(p.y, p.x), r = length(p);
             float rays = smoothstep(-0.12, 0.12, sin(a * 9.0 + time * 0.35));
-            vec3 far = mix(vec3(0.11, 0.015, 0.075), vec3(0.24, 0.03, 0.10), rays);
-            vec3 near = mix(vec3(0.62, 0.07, 0.13), vec3(0.95, 0.22, 0.16), rays);
+            vec3 far = mix(vec3(0.02, 0.04, 0.075), vec3(0.03, 0.10, 0.14), rays);   // тёмно-синий фон бренда
+            vec3 near = mix(vec3(0.03, 0.30, 0.30), vec3(0.07, 0.62, 0.56), rays);  // бирюзовые лучи
             vec3 c = mix(near, far, smoothstep(0.08, 0.72, r));
-            c += vec3(1.0, 0.62, 0.22) * smoothstep(0.42, 0.0, r) * 0.75; // золотое сияние за героем
+            c += vec3(1.0, 0.78, 0.30) * smoothstep(0.42, 0.0, r) * 0.6; // золотое сияние за героем
             // конфетти: столбцы, в каждом свой шаг и скорость, вспыхивает при повороте
             vec2 q = vUv * vec2(aspect * 15.0, 1.0);
             float col = floor(q.x), sp = 0.1 + hash(col) * 0.16;
@@ -24,6 +24,7 @@ const RAYS = {
             float x = fract(q.x) - 0.5 + sin(time * 2.0 + col) * 0.14;
             float flip = abs(sin(time * 3.5 + col * 2.3));
             float piece = step(abs(x), 0.09 + 0.09 * flip) * step(y, 0.014) * step(0.3, hash(col + 7.0));
+            piece *= smoothstep(0.24, 0.4, vUv.y); // внизу карточки счёта и «Коснись» — конфетти до них не долетает
             vec3 tint = mix(vec3(1.0, 0.72, 0.1), vec3(1.0, 0.88, 0.45), hash(col + 9.0));
             c = mix(c, tint * (0.82 + 0.18 * flip), piece);
             gl_FragColor = vec4(c, 1.0);
@@ -43,13 +44,13 @@ export class RecordScreen {
         this.rays = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial(RAYS));
         this.rays.frustumCulled = false;
         this.rays.renderOrder = -1;
-        this.scene.add(this.rays, new THREE.HemisphereLight(0xfff2e8, 0x6a2030, 1.15));
+        this.scene.add(this.rays, new THREE.HemisphereLight(0xfff2e8, 0x0a4a52, 1.15));
         const sun = new THREE.DirectionalLight(0xffffff, 1.5);
         sun.position.set(-1.5, 3, -3);
         this.scene.add(sun);
         // пьедестал: тёмный верх, золотой обод
         const stand = this.stand = new THREE.Group();
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.16, 48), new THREE.MeshStandardMaterial({ color: 0x2a0912, roughness: 0.6 }));
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.16, 48), new THREE.MeshStandardMaterial({ color: 0x0b1a2c, roughness: 0.6 }));
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.035, 12, 64).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc95a, toneMapped: false }));
         ring.position.y = 0.08;
         stand.add(top, ring);
@@ -64,7 +65,7 @@ export class RecordScreen {
         this.scoreEl.textContent = "0";
         const num = (n) => Math.floor(n).toLocaleString("ru-RU");
         document.getElementById("record-delta").textContent = prev > 0 ? `+${num(score - prev)} к прошлому рекорду` : "Первый рекорд!";
-        document.getElementById("record-stats").innerHTML = `<span><b>${num(game.distance)}</b>метров</span><span><b>${num(game.usdt)}</b>USDT</span>`;
+        document.getElementById("record-stats").innerHTML = `<span><b>${num(game.distance)}</b>метров</span><span><b>${num(game.usdt)}</b>золота</span>`;
         document.getElementById("gorilla").hidden = true; // реплика героя не должна лежать под счётом
         game.show("record");
         el.hidden = false;
