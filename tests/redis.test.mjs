@@ -72,3 +72,14 @@ test("/api/prize пропускает все действия, в том чис�
         assert.equal(res.statusCode, 401, `${action}: ${res.body}`); // без initData — 401, а не 404 «unknown»
     }
 });
+
+test("своя «папка» ключей: новая игра пишет pmb:…, а p2p:… P2P-игры не трогает", async () => {
+    const r = fakeRedis(), sent = [];
+    const store = redisStore("https://redis.test", "t", (u, o) => { sent.push(JSON.parse(o.body)); return r.fetchImpl(u, o); }, "pmb");
+    const call = (action, body, now) => handle(action, body, { store, env, now });
+    const a = init(601), ra = (await call("cardrun", { initData: a }, T0)).json.runId;
+    await call("runscore", { initData: a, runId: ra, distance: 1200, usdt: 50 }, T0 + 90_000);
+    const keys = sent.flatMap((args) => args.slice(1).filter((x) => typeof x === "string" && /^(p2p|pmb):/.test(x)));
+    assert.ok(keys.length > 0);
+    assert.ok(keys.every((k) => k.startsWith("pmb:")), keys.join(","));
+});

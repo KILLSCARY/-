@@ -147,8 +147,12 @@ export function memoryStore() {
     };
 }
 
-export function redisStore(url, token, fetchImpl = fetch) {
-    const cmd = async (...args) => {
+// prefix — «папка» ключей в базе: в коде ключи пишутся как p2p:…, а в базу уходят как <prefix>:…. Так две игры
+// («Покоритель P2P» — p2p, «Покоритель Московской Биржи» — pmb) живут в одной базе Redis и не смешивают рейтинг и призы
+export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
+    const key = (a) => (prefix !== "p2p" && typeof a === "string" && a.startsWith("p2p:") ? `${prefix}:${a.slice(4)}` : a);
+    const cmd = async (...raw) => {
+        const args = raw.map(key);
         const r = await fetchImpl(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(args) });
         const j = await r.json();
         if (j.error) throw new Error(j.error);
@@ -296,7 +300,8 @@ let cached;
 export function getStore(env = process.env) {
     if (cached) return cached;
     const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL, token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
-    cached = url && token ? redisStore(url, token) : memoryStore();
+    // STORE_PREFIX в настройках Vercel; не задан — pmb: данные этой игры отдельно от P2P-игры в той же базе
+    cached = url && token ? redisStore(url, token, fetch, env.STORE_PREFIX || "pmb") : memoryStore();
     return cached;
 }
 export function setStore(s) { cached = s; }
