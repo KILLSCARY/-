@@ -26,6 +26,20 @@ export function priceAt(points, start, t, wobble = 0, ease = false) {
 // Плечо: свои деньги capital, позиция capital × lev. Потерял call от залога — маржин-колл (брокер требует довнести),
 // потерял stop — брокер закрывает позицию сам. Уровни учебные: у каждого брокера свои правила.
 export const LEVER_LEVELS = { call: 0.5, stop: 0.8 };
+// Момент первого падения до порога на плавном пути pathAt(..., true).
+// Вычисляем по сценарию один раз: даже пропущенный кадр не пропустит ликвидацию.
+export function leverCrossing(points, drop) {
+    const threshold = -drop;
+    if (points[0][1] <= threshold) return points[0][0];
+    for (let i = 1; i < points.length; i++) {
+        const [end, low] = points[i];
+        if (low > threshold) continue;
+        const [start, high] = points[i - 1];
+        const fraction = (threshold - high) / (low - high);
+        return start + (end - start) * Math.acos(1 - 2 * fraction) / Math.PI;
+    }
+    return null;
+}
 export function leverState(capital, lev, ret, levels = LEVER_LEVELS) {
     const pl = Math.round(capital * lev * ret), loss = -pl / capital;
     return { pl, equity: capital + pl, call: loss >= levels.call, stop: loss >= levels.stop };

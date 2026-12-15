@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-    <title>Покоритель Московской Биржи · Не Сущий CRYPTO</title>
+    <title>Покоритель Московской Биржи</title>
     <meta name="theme-color" content="#000000">
     <link rel="stylesheet" href="css/style.css">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -50,18 +50,18 @@
             <!-- Главная (вариант C «Клуб»): слово-логотип, пронумерованные плитки 01–05 -->
             <div class="view" id="view-run">
                 <div class="brand">
-                    <h1 class="word">Покоритель <span class="brand-row"><span class="brand-plate">МОСКОВСКОЙ БИРЖИ</span><span class="brand-sub">Не Сущий<span>CRYPTO</span></span></span></h1>
+                    <h1 class="word"><span class="brand-title">Покоритель</span> <span class="brand-name">Московской биржи</span></h1>
                 </div>
                 <div class="grow"></div>
                 <div class="tiles" id="tiles">
-                    <button id="btn-play" class="tile tile-run"><span class="n">01</span><span class="run-text"><span class="tile-name" id="play-label">Забег</span><span class="tile-sub" id="play-hero"></span></span><span class="arr" aria-hidden="true">→</span></button>
-                    <button class="tile tile-learn" data-go="learn"><svg class="tl-spark" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tl-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6aebdf" stop-opacity=".35"/><stop offset="1" stop-color="#6aebdf" stop-opacity="0"/></linearGradient></defs><path d="M0 58 C20 56 30 48 48 50 S78 60 96 46 S126 30 144 38 S174 44 192 26 S222 12 240 20 S270 10 300 4 L300 70 L0 70Z" fill="url(#tl-fill)"/><path d="M0 58 C20 56 30 48 48 50 S78 60 96 46 S126 30 144 38 S174 44 192 26 S222 12 240 20 S270 10 300 4" fill="none" stroke="#6aebdf" stroke-width="2" stroke-opacity=".7"/></svg><span class="tl-ico" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 7v18M16 4v20M24 9v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5.5" y="12" width="5" height="9" rx="1.2" fill="#ff6b6f"/><rect x="13.5" y="8" width="5" height="11" rx="1.2" fill="#35e39b"/><rect x="21.5" y="11" width="5" height="8" rx="1.2" fill="#35e39b"/></svg></span><span class="tl-text"><span class="tile-name">Тренажёр</span><span class="tl-sub" id="tile-learn-sub"></span></span><span class="tl-ring" id="tile-learn-ring"><b id="tile-learn-n">0</b><i>из 11</i></span></button>
+                    <button id="btn-play" class="tile tile-run"><span class="n">01</span><span class="run-text"><span class="tile-name" id="play-label">Начать забег</span><span class="tile-sub" id="play-hero"></span></span><span class="arr" aria-hidden="true">→</span></button>
+                    <button class="tile tile-learn" data-go="learn"><svg class="tl-spark" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tl-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6aebdf" stop-opacity=".35"/><stop offset="1" stop-color="#6aebdf" stop-opacity="0"/></linearGradient></defs><path d="M0 58 C20 56 30 48 48 50 S78 60 96 46 S126 30 144 38 S174 44 192 26 S222 12 240 20 S270 10 300 4 L300 70 L0 70Z" fill="url(#tl-fill)"/><path d="M0 58 C20 56 30 48 48 50 S78 60 96 46 S126 30 144 38 S174 44 192 26 S222 12 240 20 S270 10 300 4" fill="none" stroke="#6aebdf" stroke-width="2" stroke-opacity=".7"/></svg><span class="tl-ico" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 7v18M16 4v20M24 9v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5.5" y="12" width="5" height="9" rx="1.2" fill="#ff6b6f"/><rect x="13.5" y="8" width="5" height="11" rx="1.2" fill="#35e39b"/><rect x="21.5" y="11" width="5" height="8" rx="1.2" fill="#35e39b"/></svg></span><span class="tl-text"><span class="tile-name">Тренажёр</span><span class="tl-sub" id="tile-learn-sub"></span></span><span class="tl-ring" id="tile-learn-ring"><b id="tile-learn-n">0</b><i>из 18</i></span></button>
                     <button class="tile tile-heroes" data-go="heroes"><span class="n">02</span><span><span class="tile-name">Герои</span><span class="tile-sub" id="tile-heroes-sub"></span></span><span class="thumb" id="tile-heroes-thumb"></span></button>
                     <button class="tile" data-go="cases"><span class="n">03</span><span><span class="tile-name">Кейсы</span><span class="tile-sub" id="tile-cases-sub"></span></span></button>
                     <button class="tile" data-go="shop"><b class="badge" id="tile-shop-badge" hidden>1</b><span class="n">04</span><span><span class="tile-name">NS Store</span><span class="tile-sub" id="tile-shop-sub"></span></span></button>
                     <button class="tile tile-chap" data-go="chapters"><span class="n">05</span><span><span class="tile-name" id="tile-chap-name">Глава 1</span><span class="tile-sub" id="tile-chap-sub"></span></span><span class="bar"><i id="tile-chap-bar"></i></span></button>
                     <button class="tile tile-rate" data-go="tasks"><b class="badge" id="tasks-badge" hidden></b><span><span class="tile-name">Задания</span></span></button>
-                    <button class="tile tile-rate" data-go="rating"><span class="n">06</span><span><span class="tile-name">Рейтинг</span><span class="tile-sub" id="tile-rate-sub">Карты, боссы, задания</span></span><span class="arr" aria-hidden="true">→</span></button>
+                    <button class="tile tile-rate" data-go="rating"><span class="n">06</span><span><span class="tile-name">Рейтинг</span><span class="tile-sub" id="tile-rate-sub">Лучший забег</span></span><span class="arr" aria-hidden="true">→</span></button>
                     <button class="tile tile-rate" data-go="map"><span class="n">07</span><span><span class="tile-name">Карта</span><span class="tile-sub" id="tile-map-sub">Районы города</span></span><span class="arr" aria-hidden="true">→</span></button>
                     <p class="tiles-note">Заработано всего<b id="tile-earned">0</b></p>
                 </div>
@@ -86,12 +86,30 @@
             </div>
             <!-- Тренажёр: уроки и мини-игры про биржу (js/learn.js) -->
             <div class="view sheet" id="view-learn" hidden>
-                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Тренажёр</p></div>
-                <h2 class="sheet-title">Тренажёр биржи</h2>
-                <p class="sheet-sub">Лонг, шорт, плечо и арбитраж — простым языком и на учебных деньгах. За каждый шаг — золото.</p>
-                <div class="learn-rank" id="learn-rank"></div>
-                <p class="learn-note" id="learn-note"></p>
-                <div id="learn-list" class="cards"></div>
+                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 class="deck-heading">Тренажёр биржи</h2></div>
+                <p class="learn-receipt" id="learn-receipt" role="status" hidden></p>
+                <section class="learn-deck" aria-label="Приставка тренажёра">
+                    <div class="deck-top"><b id="learn-rank"></b><span id="learn-count"></span></div>
+                    <progress id="learn-meter" aria-label="Пройденные шаги"></progress>
+                    <div class="deck-glass">
+                        <div class="deck-lcd" id="learn-display" aria-live="polite" aria-atomic="true">
+                            <div class="lcd-meta"><span id="learn-kind"></span><span id="learn-number"></span></div>
+                            <h3 id="learn-title"></h3><p id="learn-desc"></p>
+                            <div class="lcd-art"><canvas id="learn-art" width="144" height="66" aria-hidden="true"></canvas>
+                                <div class="lcd-readout"><b id="learn-status"></b><span id="learn-reward"></span></div>
+                            </div>
+                        </div>
+                        <i class="deck-sweep" id="learn-sweep" aria-hidden="true"></i>
+                    </div>
+                    <div class="deck-controls">
+                        <div class="deck-browse"><span>Листать темы</span><div class="deck-arrows"><button type="button" id="learn-prev" aria-label="Предыдущий шаг">◀</button><button type="button" id="learn-next" aria-label="Следующий шаг">▶</button></div></div>
+                        <button type="button" id="learn-start" class="deck-start"></button>
+                    </div>
+                    <p class="deck-tip" id="learn-tip"></p>
+                </section>
+                <div class="deck-library"><h3 id="learn-group"></h3><label class="deck-picker">Все темы ▾<select id="learn-picker" aria-label="Выбрать тему тренажёра"></select></label></div>
+                <div id="learn-list" class="deck-slots"></div>
+                <details class="deck-info"><summary>О тренажёре и званиях</summary><p id="learn-next-rank"></p><p id="learn-note"></p></details>
             </div>
             <div class="view sheet" id="view-shop" hidden>
                 <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Смена и промокоды</p></div>
@@ -121,7 +139,15 @@
                 <div class="rate-tabs" id="rate-tabs"></div>
                 <div class="rate-race" id="rate-race" hidden></div>
                 <div class="rate-list" id="rate-list"></div>
-                <details class="rate-rules"><summary>За что очки</summary><div class="rate-mine" id="rate-mine"></div><div id="rate-rules"></div></details>
+                <details class="rate-rules">
+                    <summary>За что очки</summary>
+                    <div id="rate-rules">
+                        <p><span>Очки за забег</span><b>золото × 10 + метры</b></p>
+                        <p><span>30 золота и 200 метров</span><b>500 очков</b></p>
+                        <p><span>В таблице рекордов</span><b>лучший забег</b></p>
+                        <p><span>Дополнительные очки за слитки, боссов, ответы и задания</span><b>0</b></p>
+                    </div>
+                </details>
             </div>
             <!-- Главы сюжета: пройденные, текущая с прогрессом, закрытые -->
             <div class="view sheet" id="view-map" hidden>
@@ -131,7 +157,7 @@
             <div class="view sheet" id="view-chapters" hidden>
                 <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Сюжет</p></div>
                 <h2 class="sheet-title">Главы</h2>
-                <p class="sheet-sub">Глава открывается, когда за все забеги заработано нужное количество золота. Покупки прогресс не отнимают.</p>
+                <p class="sheet-sub">Добеги до встречи и выбери, как поступить. Твой выбор сохранится в истории главы.</p>
                 <div id="chapter-list" class="cards"></div>
             </div>
 
@@ -143,9 +169,15 @@
     <!-- Тренажёр: урок или мини-игра поверх меню (js/learn.js, js/minigames.js) -->
     <section id="learn-play" class="screen" hidden>
         <div class="lp">
-            <div class="lp-head"><button class="back" id="lp-close" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label" id="lp-label"></p><div class="lp-dots" id="lp-dots"></div></div>
-            <div class="lp-body" id="lp-body"></div>
-            <p class="lp-note" id="lp-note"></p>
+            <div class="view-head lp-head"><button class="back" id="lp-close" aria-label="К выбору тем"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 class="deck-heading" id="lp-label"></h2></div>
+            <section class="learn-deck play-deck" aria-labelledby="lp-label">
+                <div class="deck-top"><b id="lp-stage"></b><span id="lp-number"></span></div>
+                <div class="lp-body" id="lp-body"></div>
+            </section>
+            <details class="lp-terms" open>
+                <summary>Все суммы в тренажёре учебные</summary>
+                <p class="lp-note" id="lp-note"></p>
+            </details>
         </div>
     </section>
     <section id="case-open" class="screen" hidden>
@@ -165,15 +197,15 @@
             </div>
             <p id="case-result" class="case-result"></p>
             <p class="co-skip" id="co-skip">Нажми, чтобы пропустить</p>
-            <button id="btn-case-ok" class="btn btn-main" disabled>Забрать</button>
+            <button id="btn-case-ok" class="btn btn-main" disabled>Готово</button>
         </div>
     </section>
 
     <!-- ежедневная награда: 7 дней подряд, на 7-й — герой на пробу -->
-    <div id="daily" class="modal" hidden>
+    <div id="daily" class="modal" role="dialog" aria-modal="true" aria-labelledby="daily-label daily-title" hidden>
         <div class="modal-card">
-            <p class="label">Ежедневный вход</p>
-            <h2 class="sheet-title">День <span id="daily-day">1</span> из 7</h2>
+            <p id="daily-label" class="label">Ежедневный вход</p>
+            <h2 id="daily-title" class="sheet-title">День <span id="daily-day">1</span> из 7</h2>
             <p class="sheet-sub">Заходи каждый день — награда растёт. На 7-й день — набор «Королевский Сон».</p>
             <div class="daily-grid" id="daily-grid"></div>
             <button id="btn-daily" class="btn btn-main btn-shine">Забрать</button>
@@ -187,8 +219,8 @@
         <div class="modal-card ob-card">
             <p class="label">Сюжет пройден</p>
             <h2 class="ob-q">Открыты свободные забеги</h2>
-            <button id="btn-mode-noq" class="ob-mode on"><b>Свободный забег <em>новое</em></b><span>Без вопросов и боссов — бег на результат</span></button>
-            <button id="btn-mode-q" class="ob-mode"><b>С вопросами</b><span>Стены-возражения дальше: тренируй ответы для созвона</span></button>
+            <button id="btn-mode-noq" class="ob-mode on"><b>Свободный забег <em>новое</em></b><span>Бег на результат. Встречу с соперником можно пропустить.</span></button>
+            <button id="btn-mode-q" class="ob-mode"><b>С вопросами</b><span>Биржевые вопросы и ответы на дорожных табличках</span></button>
             <p class="ob-note">Режим можно сменить в настройках</p>
         </div>
     </div>
@@ -220,6 +252,7 @@
             <div class="f-side l"><div class="f-ph" id="f-ph-l"></div><div class="f-col"><span class="f-name" id="f-name-l"></span><div class="f-bar"><i class="dmg" id="f-dmg-l"></i><i class="hp" id="f-hp-l"></i></div><span class="f-pips" id="f-pips-l"></span></div></div>
             <b class="f-time" id="f-time">35</b>
             <div class="f-side r"><div class="f-col"><span class="f-name" id="f-name-r"></span><div class="f-bar"><i class="dmg" id="f-dmg-r"></i><i class="hp" id="f-hp-r"></i></div><span class="f-pips" id="f-pips-r"></span></div><div class="f-ph" id="f-ph-r"></div></div>
+            <span class="f-health-bonus" id="f-health-bonus" hidden></span>
         </div>
         <i class="f-flash" id="f-flash"></i>
         <p class="f-say" id="f-say" hidden></p>
@@ -248,6 +281,23 @@
         <button id="btn-fb-yes" class="btn btn-main btn-shine"></button>
         <button id="btn-fb-no" class="btn"></button>
     </div></div>
+    <section id="story-route" class="screen" aria-labelledby="route-title" hidden>
+        <div class="route-page">
+            <header class="route-nav"><span id="route-place"></span><button type="button" data-route-action="menu">В меню</button></header>
+            <article class="route-case">
+                <header class="route-lead">
+                    <img id="route-portrait" alt="">
+                    <div><p id="route-speaker"></p><h2 id="route-title" tabindex="-1"></h2></div>
+                </header>
+                <div class="route-story">
+                    <p id="route-memory" hidden></p>
+                    <p id="route-text"></p>
+                </div>
+                <div class="route-controls" id="route-actions"></div>
+                <details id="route-review" hidden><summary>Последний расчёт</summary><p></p></details>
+            </article>
+        </div>
+    </section>
     <div id="story-lose" class="modal ob" hidden><div class="modal-card ob-card res-card res-lose">
         <div class="res-head"><div class="sl-ph" id="sl-ph"></div><div><p class="label">Поражение</p><h2 class="res-title" id="sl-title"></h2></div></div>
         <p class="sheet-sub" id="sl-text"></p>
@@ -255,9 +305,10 @@
         <button id="btn-sl-menu" class="btn">В меню</button>
     </div></div>
     <div id="story-win" class="modal ob" hidden><div class="modal-card ob-card res-card res-win">
-        <div class="res-head"><div class="sl-ph sw-ph" id="sw-ph"><b>K.O.</b></div><div><p class="label" id="sw-label">Сюжет 1 пройден</p><h2 class="res-title" id="sw-title"></h2></div></div>
+        <div class="res-head"><div class="sl-ph sw-ph" id="sw-ph" aria-hidden="true"></div><div><p class="label" id="sw-label">Сюжет 1 пройден</p><h2 class="res-title" id="sw-title"></h2></div></div>
         <p class="sheet-sub" id="sw-text"></p>
-        <button id="btn-razbor" class="btn btn-main btn-shine">Забрать разбор</button>
+        <button id="btn-razbor" class="btn btn-main btn-shine">Следующая глава</button>
+        <button id="btn-sw-meet" class="btn btn-ghost" hidden>Познакомиться с Гориллой</button>
         <button id="btn-sw-menu" class="btn">В меню</button>
         <div class="card card-note sw-next"><div class="card-main"><span class="card-tag">Дальше</span><h3 id="sw-next"></h3><p id="sw-next-text"></p></div></div>
     </div></div>
@@ -293,15 +344,16 @@
         <h2 class="ob-q" id="ak-q"></h2>
         <div id="ak-a" class="ak-a"></div>
         <p class="ob-note" id="ak-note"></p>
+        <button id="btn-ak-skip" class="btn btn-ghost" hidden>Пропустить знакомство</button>
     </div></div>
     <div id="final" class="modal ob" hidden><div class="modal-card ob-card res-card res-win">
-        <div class="res-head"><div class="sl-ph sw-ph" id="fn-ph"><b>10 золота</b></div><div><p class="label">Воронка пройдена</p><h2 class="res-title" id="fn-title">Ты прошёл Воронку до конца</h2></div></div>
+        <div class="res-head"><div class="sl-ph sw-ph" id="fn-ph"><b hidden>10 золота</b></div><div><p class="label">Сюжет пройден</p><h2 class="res-title" id="fn-title">Эфир с Павлом завершён</h2></div></div>
         <p class="sheet-sub" id="fn-text"></p>
-        <button id="btn-fn" class="btn btn-main btn-shine">Забрать 10 золота, записаться на созвон</button>
+        <button id="btn-fn" class="btn btn-main btn-shine">Записаться на созвон</button>
         <button id="btn-fn-menu" class="btn">В меню</button>
     </div></div>
     <!-- задержание: мигалки по краям и штамп -->
-    <div id="arrest" class="arrest-fx" hidden><b class="stamp">Протокол<br>скуки</b><p class="stamp-line">Протокол: слишком много «подумаю». Бежим ещё раз? Очки и монеты сохранены.</p></div>
+    <div id="arrest" class="arrest-fx" hidden><b class="stamp">Погоня<br>окончена</b><p class="stamp-line">Очки и золото за этот забег сохранены.</p></div>
 
     <div id="toast" hidden></div>
 
@@ -310,7 +362,7 @@
         <div class="cont-card">
             <b class="cont-title">Продолжить?</b>
             <div class="cont-ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle class="cont-left" cx="32" cy="32" r="28"/></svg><span id="cont-n">5</span></div>
-            <button id="btn-cont" class="btn btn-main">Апелляция<small><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg><span id="cont-price"></span></small></button>
+            <button id="btn-cont" class="btn btn-main">Продолжить забег<small><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg><span id="cont-price"></span></small></button>
             <button id="btn-cont-no" class="btn-link">Нет, к итогам</button>
         </div>
     </div>
@@ -347,7 +399,7 @@
         <!-- «Ислам вентилирует»: сверху (на дороге препятствия — героя не закрываем); полоска — сколько ещё дует -->
         <div id="vent-q" class="wind-q vent-q" hidden><b id="vent-title">Ислам вентилирует!</b><span id="vent-sub">Свайпай против ветра</span><div class="vent-bar"><i id="vent-bar"></i></div></div>
         <!-- стена-возражение впереди: тип клиента и вопрос; таблички с ответами — на полосах -->
-        <div id="wall-q" class="wall-q" hidden><div class="wq-head"><i class="wq-ava" id="wq-tag"></i><div><span id="wq-type"></span><i id="wq-hint">Беги в правильный ответ</i></div></div><div class="wq-bub"><b id="wq-text"></b><small id="wq-time"></small></div><div class="wq-ans" id="wq-ans"></div></div>
+        <div id="wall-q" class="wall-q" hidden><div class="wq-head"><i class="wq-ava" id="wq-tag"></i><div><span id="wq-type"></span><i id="wq-hint" aria-live="polite">Нажми на ответ</i></div></div><div class="wq-bub"><b id="wq-text"></b><small id="wq-time"></small></div><div class="wq-ans" id="wq-ans" role="group" aria-labelledby="wq-text"></div></div>
         <!-- босс главы: портрет, реплика, сколько козырей собрано -->
         <div id="boss-hud" class="boss-hud" hidden><div class="bh-ph" id="bh-ph"></div><div class="bh-main"><span id="bh-name"></span><b id="bh-line"></b><div class="bh-bar"><i id="bh-bar"></i></div><span id="bh-count"></span></div></div>
         <!-- победа над боссом и вопрос сделки (стоп-кадр) -->
@@ -359,8 +411,9 @@
     <section id="pause" class="screen" hidden>
         <div class="panel">
             <h2>Пауза</h2>
-            <button id="btn-resume" class="btn btn-main">ПРОДОЛЖИТЬ</button>
-            <button id="btn-menu" class="btn">В МЕНЮ</button>
+            <p class="sheet-sub">← → сменить полосу · ↑ прыжок · ↓ подкат</p>
+            <button id="btn-resume" class="btn btn-main">Продолжить забег</button>
+            <button id="btn-menu" class="btn">Завершить и выйти в меню</button>
         </div>
     </section>
 
@@ -372,7 +425,7 @@
         <div class="record-foot">
             <div class="record-stats" id="record-stats"></div>
             <button id="record-share" class="record-share" type="button">Поделиться рекордом</button>
-            <p>Коснись, чтобы продолжить</p>
+            <button class="btn btn-ghost" type="button">К итогам забега →</button>
         </div>
     </section>
 
@@ -402,12 +455,11 @@
                 <span class="appeal-text"><b>Апелляция</b><span id="appeal-sub">Продолжить с того же места</span></span>
                 <span class="price" id="appeal-price">1500 золота</span>
             </button>
-            <button id="btn-again" class="btn btn-main btn-shine o-in" style="--i:7">Ещё раз</button>
+            <button id="btn-again" class="btn btn-main btn-shine o-in" style="--i:7">Новый забег</button>
             <div class="over-row o-in" style="--i:8">
                 <button id="btn-over-menu" class="btn">В меню</button>
                 <button id="btn-share" class="btn">Поделиться</button>
             </div>
-            <button id="btn-course" class="btn btn-ghost o-in" style="--i:9">Посчитать траекторию капитала →</button>
         </div>
     </section>
 

@@ -131,21 +131,25 @@ function mergeStatic(g) {
     for (const m of [...g.children]) {
         if (!m.isMesh || m.children.length || Array.isArray(m.material) || Object.keys(m.userData).length) continue;
         m.updateMatrix();
-        const geo = m.geometry.clone();
-        geo.applyMatrix4(m.matrix);
-        for (const name of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(name)) geo.deleteAttribute(name);
+        // Улица перемещает весь дом или столб. Положение его неподвижных деталей уже записано в локальную матрицу.
+        m.matrixAutoUpdate = false;
         const list = byMat.get(m.material) || [];
-        list.push({ m, geo });
+        list.push(m);
         byMat.set(m.material, list);
     }
     for (const [mat, list] of byMat) {
         if (list.length < 2) continue;
-        const merged = mergeBufferGeometries(list.map((x) => x.geo));
+        const merged = mergeBufferGeometries(list.map(m => {
+            const geo = m.geometry.clone().applyMatrix4(m.matrix);
+            for (const name of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(name)) geo.deleteAttribute(name);
+            return geo;
+        }));
         if (!merged) continue;
-        for (const { m } of list) g.remove(m);
+        for (const m of list) g.remove(m);
         const mesh = new THREE.Mesh(merged, mat);
+        mesh.matrixAutoUpdate = false;
         mesh.receiveShadow = true;
-        mesh.castShadow = list.some((x) => x.m.castShadow);
+        mesh.castShadow = list.some(m => m.castShadow);
         g.add(mesh);
     }
 }
@@ -958,7 +962,9 @@ export class World {
             wires.push(span(V(-WIRES.x, H - 0.4, 0), V(WIRES.x, H - 0.4, 0), 0.25, 8)); // растяжка поперёк дороги
             for (const x of [-1.7, 1.7]) wires.push(span(V(x, H - 0.55, 0), V(x, H - 0.55, -step), sag)); // над полосами
             mergeStatic(g);
-            g.add(new THREE.Mesh(mergeBufferGeometries(wires), wireMat));
+            const wireMesh = new THREE.Mesh(mergeBufferGeometries(wires), wireMat);
+            wireMesh.matrixAutoUpdate = false;
+            g.add(wireMesh);
             g.position.z = BEHIND_Z - WIRES.offset - i * step;
             g.userData.loop = STREET_LEN;
             this.scene.add(g);
@@ -1001,17 +1007,19 @@ export class World {
             this.dayGlow(this.glowK ?? 1);
         }
         const mx = this.lampMatrix ||= new THREE.Matrix4();
+        const cones = this.tier.lights > 1;
         let n = 0;
         for (const g of lamps) {
             if (!g.visible || g.position.z < -this.tier.far - 10 || g.position.z > 16) continue;
             const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), x = g.position.x + g.userData.glowX * c, z = g.position.z - g.userData.glowX * s;
             this.lampPools.setMatrixAt(n, mx.makeRotationY(g.rotation.y).setPosition(x, 0.04, z));
-            this.lampCones.setMatrixAt(n, mx.setPosition(x, 5.15 - CONE_H / 2, z));
+            if (cones) this.lampCones.setMatrixAt(n, mx.setPosition(x, 5.15 - CONE_H / 2, z));
             n++;
         }
         this.lampPools.count = n;
-        this.lampCones.count = this.tier.lights > 1 ? n : 0;
-        this.lampPools.instanceMatrix.needsUpdate = this.lampCones.instanceMatrix.needsUpdate = true;
+        this.lampCones.count = cones ? n : 0;
+        if (n) this.lampPools.instanceMatrix.needsUpdate = true;
+        if (this.lampCones.count) this.lampCones.instanceMatrix.needsUpdate = true;
     }
 
     // днём (Нячанг) свет фонарей тусклее: k — доля ночной яркости (1 — ночь). Пятна и конуса создаются при первом
@@ -1515,6 +1523,7 @@ export class World {
         });
         this.dropPoints = new THREE.Points(geo, new THREE.PointsMaterial({ map: dot, size: 0.07, color: 0xb9b0e0, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
         this.dropPoints.frustumCulled = false;
+        this.dropPoints.visible = false;
         this.scene.add(this.dropPoints);
         this.nextDrop = 0;
 
@@ -1562,6 +1571,7 @@ export class World {
 
     // «усы» брызг из-под героя в подкате: по капле влево и вправо
     spray(x, z) {
+        this.dropPoints.visible = true;
         for (const sx of [-1, 1]) {
             const d = this.drops[this.nextDrop];
             this.nextDrop = (this.nextDrop + 1) % this.drops.length;
@@ -1585,6 +1595,7 @@ export class World {
     }
 
     splash(x, z, n = 14, power = 1, y = 0.05) {
+        if (n > 0) this.dropPoints.visible = true;
         for (let i = 0; i < n; i++) {
             const d = this.drops[this.nextDrop];
             this.nextDrop = (this.nextDrop + 1) % this.drops.length;
@@ -1592,6 +1603,25 @@ export class World {
             d.position.set(x + rnd(-0.3, 0.3), y, z + rnd(-0.2, 0.3));
             d.userData.v.set(rnd(-2, 2) * power, rnd(2, 4.5) * power, rnd(0, 2));
         }
+    }
+
+    updateDrops(dt, move) {
+        if (!this.dropPoints.visible) return;
+        const dp = this.dropPoints.geometry.attributes.position;
+        let live = false;
+        this.drops.forEach((d, i) => {
+            if (!d.visible) return;
+            const v = d.userData.v;
+            v.y -= 14 * dt;
+            d.position.x += v.x * dt;
+            d.position.y += v.y * dt;
+            d.position.z += v.z * dt + move;
+            d.visible = d.position.y >= 0;
+            if (d.visible) live = true;
+            dp.setXYZ(i, d.position.x, d.visible ? d.position.y : -50, d.position.z);
+        });
+        dp.needsUpdate = true;
+        this.dropPoints.visible = live;
     }
 
     // ---- препятствия -----------------------------------------------------------------------
@@ -2274,12 +2304,18 @@ export class World {
         if (!weak) this.crumplePants(pants, t); // на самых слабых телефонах ткань без складок
     }
 
-    updateNikitas(dt, move) {
+    updateNikitas(dt, move, inFight) {
         if (!this.nikitas) return;
         const y0 = (this.location || "street") === "street" ? 0.18 : 0.02;
         const npc = this.tier.npc ?? 1, active = npc >= 1 ? 4 : npc >= 0.6 ? 3 : 2, weak = npc < 0.5; // сколько баков тянет уровень графики
         for (let i = 0; i < this.nikitas.length; i++) {
             const o = this.nikitas[i];
+            // Камера ринга стоит на левом тротуаре. Вместе с баком скрываем его
+            // пассажира и мусор, даже если сцена загрузилась уже после начала боя.
+            if (inFight && o.userData.side < 0 && Math.abs(o.position.z) < 7) {
+                o.visible = false;
+                continue;
+            }
             o.position.z += move;
             if (o.position.z > BEHIND_Z) o.position.z -= STREET_LEN;
             o.position.y = y0;
@@ -2414,7 +2450,6 @@ export class World {
 
     loadOfficer() {
         const cfg = POLICE_OFFICER;
-        // на телефоне — своя лёгкая модель (7 тыс. треугольников вместо 20): бой ей не нужен, клипы run, talk, shout есть
         loadModel(this.tier.lite ? "models/obj/lite/cop.glb?v=1" : cfg.url, (gltf) => {
             this.officer = this.fitRig(gltf, cfg.height);
             this.warmQueue.push(this.makeOfficer(POLICE_OFFICER.run));
@@ -3071,7 +3106,7 @@ export class World {
         });
     }
 
-    update(dt, move, t) {
+    update(dt, move, t, inFight = false) {
         this.winter?.update(dt, move);
         // дорога, разметка и плитка «едут» через сдвиг текстуры
         this.roadMap.offset.y += move * this.roadRepeat / STREET_LEN;
@@ -3082,7 +3117,7 @@ export class World {
             o.position.z += move;
             if (o.position.z > BEHIND_Z) o.position.z -= o.userData.loop;
         }
-        this.updateNikitas(dt, move);
+        this.updateNikitas(dt, move, inFight);
         for (const l of this.lights) {
             l.position.z += move;
             if (l.position.z > DESPAWN_Z) l.position.z -= l.userData.loop;
@@ -3122,20 +3157,7 @@ export class World {
             if (c.position.z > DESPAWN_Z) this.removeCoin(i);
         }
 
-        const dp = this.dropPoints.geometry.attributes.position;
-        let any = false;
-        this.drops.forEach((d, i) => {
-            if (!d.visible) { if (dp.array[i * 3 + 1] !== -50) { dp.setXYZ(i, 0, -50, 0); any = true; } return; }
-            const v = d.userData.v;
-            v.y -= 14 * dt;
-            d.position.x += v.x * dt;
-            d.position.y += v.y * dt;
-            d.position.z += v.z * dt + move;
-            if (d.position.y < 0) d.visible = false;
-            dp.setXYZ(i, d.position.x, d.visible ? d.position.y : -50, d.position.z);
-            any = true;
-        });
-        if (any) dp.needsUpdate = true;
+        this.updateDrops(dt, move);
         for (const r of this.rings) {
             if (!r.visible) continue;
             const u = r.userData;

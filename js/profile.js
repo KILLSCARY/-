@@ -1,7 +1,7 @@
 // Профиль игрока: кошелёк (USDT; старые TRX пересчитаны ×300 при загрузке), всё заработанное (по нему идут главы), купленные герои,
 // добавки на следующий забег, прокачка. Хранится через tg.js.
 
-import { CHAPTERS, HERO_UNLOCKS, SETS, BOOSTS, BOOST_LIMIT, UPGRADES, GRANTS, GORILLA_BONUS, BETA_ALL_HEROES } from "./config.js";
+import { CLIENT_TYPES, CHAPTERS, HERO_UNLOCKS, SETS, BOOSTS, BOOST_LIMIT, UPGRADES, GRANTS, GORILLA_BONUS, BETA_ALL_HEROES, LEARN } from "./config.js";
 // TRX, выданные бесплатно прежними начислениями (строки из GRANTS уже убраны): при пересчёте TRX → USDT не считаем
 const GIFT_TRX = { "test-2026-10-28": 10000 };
 import { tg } from "./tg.js";
@@ -41,13 +41,17 @@ export class Profile {
         this.synced = false;
         const start = JSON.parse(JSON.stringify(this.data)); // не structuredClone: его нет в старых WebView iOS
         this.ready = tg.cloudProfile().then((cloud) => {
+            // Ошибка Telegram не означает пустой профиль: локальная игра доступна, облачную копию не перезаписываем.
+            if (cloud === undefined) return;
             this.synced = true;
             if ((cloud?.t || 0) > (start.t || 0)) {
                 const mine = this.data;
                 this.load(cloud);
-                this.carry(start, mine);
-            }
-            if (this.data.t !== cloud?.t) this.save();
+                if (mine.t !== start.t) {
+                    this.carry(start, mine);
+                    this.save();
+                } else tg.saveProfile(this.data, { cloud: false });
+            } else if (this.data.t !== cloud?.t) this.save();
             // разовые начисления — только после облака: отметка о выданном могла прийти оттуда (другой телефон)
             this.granted = this.applyGrants();
         });
@@ -87,6 +91,19 @@ export class Profile {
         d.beaten = Math.max(d.beaten || 0, now.beaten || 0);
         d.story = Math.max(d.story || 0, now.story || 0);
         d.exam = !!(d.exam || now.exam);
+        if (now.mizBeaten) d.mizBeaten = true;
+        if (now.storyBoss === d.story + 1) d.storyBoss = now.storyBoss;
+        if (d.storyBoss && d.storyBoss <= d.story) delete d.storyBoss;
+        if (now.storyRoutes) d.storyRoutes = { ...now.storyRoutes, ...d.storyRoutes };
+        const draft = now.storyRouteDraft;
+        if (draft && draft.chapter === d.storyBoss && JSON.stringify(draft) !== JSON.stringify(was.storyRouteDraft)) {
+            d.storyRouteDraft = { ...draft };
+        }
+        if (d.storyRouteDraft?.chapter !== d.storyBoss) delete d.storyRouteDraft;
+        if (now.afterPending !== was.afterPending) {
+            if (now.afterPending) d.afterPending = now.afterPending;
+            else if (d.afterPending === was.afterPending) delete d.afterPending;
+        }
         d.guideVersion = Math.max(d.guideVersion || 0, now.guideVersion || 0);
         d.sets = [...new Set([...(d.sets || []), ...(now.sets || [])])];
         d.grants = [...new Set([...(d.grants || []), ...(now.grants || [])])];
@@ -102,14 +119,14 @@ export class Profile {
         }
         for (const id of Object.keys(d.up)) d.up[id] = Math.max(d.up[id] || 1, now.up?.[id] || 1);
         d.heroes = [...new Set([...(d.heroes || []), ...(now.heroes || [])])];
-        for (const k of ["tasksDone", "checked", "tried"]) {
+        for (const k of ["tasksDone", "checked", "tried", "quiz", "bossPaid", "badges"]) {
+            if (!now[k]) continue;
             d[k] = { ...(d[k] || {}) };
             for (const [id, value] of Object.entries(now[k] || {})) if (value) d[k][id] = value;
         }
-        d.anketa = { ...(d.anketa || {}) };
         for (const [key, value] of Object.entries(now.anketa || {})) {
             // Не перезаписываем более свежий ответ из облака значением, которое уже было в локальном снимке.
-            if (JSON.stringify(value) !== JSON.stringify(was.anketa?.[key])) d.anketa[key] = value;
+            if (JSON.stringify(value) !== JSON.stringify(was.anketa?.[key])) (d.anketa ||= {})[key] = value;
         }
         d.walls = { ...(d.walls || {}) };
         for (const [type, stats] of Object.entries(now.walls || {})) {
@@ -129,6 +146,12 @@ export class Profile {
         if (now.leadContact && now.leadContact !== was.leadContact) d.leadContact = now.leadContact;
         if (now.learn) {
             const a = (d.learn ||= {}), b = now.learn;
+            // На обоих устройствах могли впервые закончить один урок до ответа Telegram.
+            for (const step of LEARN.steps) {
+                if (a.done?.[step.id] && b.done?.[step.id] && !was.learn?.done?.[step.id]) {
+                    d.usdt = Math.max(0, d.usdt - step.reward);
+                }
+            }
             a.done = { ...(a.done || {}), ...(b.done || {}) };
             a.sent = { ...(a.sent || {}), ...(b.sent || {}) };
             a.mistakes = { ...(a.mistakes || {}) };
@@ -139,7 +162,7 @@ export class Profile {
     }
 
     save() {
-        this.data.t = Date.now();
+        this.data.t = Math.max(Date.now(), (Number(this.data.t) || 0) + 1);
         tg.saveProfile(this.data, { cloud: this.synced });
     }
 
@@ -224,11 +247,11 @@ export class Profile {
         if (Object.keys(run).length) this.save();
     }
 
-    // тип клиента, на чьих стенах игрок ошибается чаще всего (доля ошибок); null — ошибок нет
+    // Тема с наибольшей долей ошибок. Статистика прежнего банка остаётся в сохранении.
     weakType() {
         let best = null, worst = 0;
         for (const [type, s] of Object.entries(this.data.walls || {})) {
-            if (type === "common" || !s.fail) continue;
+            if (!Object.hasOwn(CLIENT_TYPES, type) || type === "common" || !s.fail) continue;
             const k = s.fail / (s.ok + s.fail);
             if (k > worst) { worst = k; best = type; }
         }

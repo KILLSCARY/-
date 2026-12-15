@@ -29,6 +29,7 @@ return {1, bal, tostring(c + 1)}`;
 // списать карты и положить перк — одним скриптом (KEYS[2] = p2p:pk:<id>)
 const CARD_SPEND_LUA = `local b = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0')
 local n = tonumber(ARGV[2])
+if ARGV[4] == '1' and tonumber(redis.call('HGET', KEYS[2], ARGV[3]) or '0') > 0 then return {2, b} end
 if b < n then return {0, b} end
 local nb = redis.call('HINCRBY', KEYS[1], ARGV[1], -n)
 if ARGV[3] and ARGV[3] ~= '' then redis.call('HINCRBY', KEYS[2], ARGV[3], 1) end
@@ -56,6 +57,13 @@ if (v or '') ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[1], ARGV[2])
 return 1`;
 
+const SHIFT_BUY_LUA = `local balance = tonumber(redis.call('HGET', KEYS[2], ARGV[3]) or '0')
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return {409, balance} end
+if balance < tonumber(ARGV[4]) then return {402, balance} end
+balance = redis.call('HINCRBY', KEYS[2], ARGV[3], -tonumber(ARGV[4]))
+redis.call('SET', KEYS[1], ARGV[2])
+return {200, balance}`;
+
 export function memoryStore() {
     const ev = new Map(), claims = new Map(), rw = new Map(), cr = new Map(), cards = new Map(), seenOpen = new Set(), caseDay = new Map(), pk = new Map();
     let taken = 0;
@@ -73,6 +81,14 @@ export function memoryStore() {
         async raceScores(w, ids) { return ids.map((id) => race.get(w)?.get(String(id)) || 0); },
         async metaGet(id) { return meta.get(String(id)) || null; },
         async metaCas(id, was, next) { if ((meta.get(String(id)) || null) !== was) return false; meta.set(String(id), next); return true; },
+        async buyShift(id, was, next, price) {
+            const balance = cards.get(id) || 0;
+            if ((meta.get(String(id)) || null) !== was) return { status: 409, cards: balance };
+            if (balance < price) return { status: 402, cards: balance };
+            cards.set(id, balance - price);
+            meta.set(String(id), next);
+            return { status: 200, cards: balance - price };
+        },
         async shiftDue(id, at) { due.set(String(id), at); },
         async shiftDueList(now, n) { return [...due].filter(([, at]) => at <= now).slice(0, n).map(([id]) => id); },
         async shiftDueDel(id) { due.delete(String(id)); },
@@ -128,7 +144,14 @@ export function memoryStore() {
         },
         async cardBalance(id) { return cards.get(id) || 0; },
         async cardTestOnce(id, n) { if (seenOpen.has(`test2:${id}`)) return false; seenOpen.add(`test2:${id}`); cards.set(id, (cards.get(id) || 0) + n); return true; },
-        async cardSpend(id, n, item) { const b = cards.get(id) || 0; if (b < n) return { ok: false, cards: b }; cards.set(id, b - n); if (item) { const m = pk.get(id) || {}; m[item] = (m[item] || 0) + 1; pk.set(id, m); } return { ok: true, cards: b - n }; },
+        async cardSpend(id, n, item, once = false) {
+            const b = cards.get(id) || 0, items = pk.get(id) || {};
+            if (once && items[item] > 0) return { ok: true, owned: true, cards: b };
+            if (b < n) return { ok: false, cards: b };
+            cards.set(id, b - n);
+            if (item) { items[item] = (items[item] || 0) + 1; pk.set(id, items); }
+            return { ok: true, cards: b - n };
+        },
         async perkTake(id, keys) { const m = pk.get(id) || {}, out = []; for (const k of keys) if (m[k] > 0) { m[k]--; out.push(k); } return out; },
         async perks(id) { return { ...(pk.get(id) || {}) }; },
         async rewards(id) { return Object.fromEntries([...(rw.get(id) || [])].map(([k, v]) => [k, Number(v.split(":")[0])])); },
@@ -150,9 +173,11 @@ export function memoryStore() {
 // prefix — «папка» ключей в базе: в коде ключи пишутся как p2p:…, а в базу уходят как <prefix>:…. Так две игры
 // («Покоритель P2P» — p2p, «Покоритель Московской Биржи» — pmb) живут в одной базе Redis и не смешивают рейтинг и призы
 export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
-    const key = (a) => (prefix !== "p2p" && typeof a === "string" && a.startsWith("p2p:") ? `${prefix}:${a.slice(4)}` : a);
-    const cmd = async (...raw) => {
-        const args = raw.map(key);
+    const cmd = async (...args) => {
+        // Обычные команды здесь одноключевые. В EVAL ключи идут после скрипта и их количества.
+        const lua = args[0] === "EVAL";
+        const firstKey = lua ? 3 : 1, count = lua ? Number(args[2]) : 1;
+        for (let i = firstKey; i < firstKey + count; i++) args[i] = args[i].replace(/^p2p:/, () => prefix + ":");
         const r = await fetchImpl(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(args) });
         const j = await r.json();
         if (j.error) throw new Error(j.error);
@@ -194,6 +219,10 @@ export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
         },
         async metaGet(id) { return (await cmd("GET", `p2p:meta:${id}`)) || null; },
         async metaCas(id, was, next) { return Number(await cmd("EVAL", META_CAS_LUA, "1", `p2p:meta:${id}`, was || "", next)) === 1; },
+        async buyShift(id, was, next, price) {
+            const [status, cards] = await cmd("EVAL", SHIFT_BUY_LUA, "2", `p2p:meta:${id}`, "p2p:cards", was || "", next, String(id), String(price));
+            return { status: Number(status), cards: Number(cards) };
+        },
         async shiftDue(id, at) { await cmd("ZADD", "p2p:shiftdue", String(at), String(id)); },
         async shiftDueList(now, n) { return (await cmd("ZRANGEBYSCORE", "p2p:shiftdue", "0", String(now), "LIMIT", "0", String(n))) || []; },
         async shiftDueDel(id) { await cmd("ZREM", "p2p:shiftdue", String(id)); },
@@ -266,7 +295,10 @@ export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
             await cmd("HINCRBY", "p2p:cards", String(id), String(n));
             return true;
         },
-        async cardSpend(id, n, item = "") { const [ok, b] = await cmd("EVAL", CARD_SPEND_LUA, "2", "p2p:cards", `p2p:pk:${id}`, String(id), String(n), item); return { ok: Boolean(Number(ok)), cards: Number(b) }; },
+        async cardSpend(id, n, item = "", once = false) {
+            const [status, b] = await cmd("EVAL", CARD_SPEND_LUA, "2", "p2p:cards", `p2p:pk:${id}`, String(id), String(n), item, once ? "1" : "0");
+            return { ok: Number(status) > 0, owned: Number(status) === 2, cards: Number(b) };
+        },
         async perkTake(id, keys) { return (await cmd("EVAL", PERK_TAKE_LUA, "1", `p2p:pk:${id}`, ...keys)) || []; },
         async perks(id) { const a = (await cmd("HGETALL", `p2p:pk:${id}`)) || [], o = {}; for (let i = 0; i < a.length; i += 2) o[a[i]] = Number(a[i + 1]); return o; },
         async grant(id, key, amount, ts) { return Number(await cmd("HSETNX", `p2p:rw:${id}`, key, `${amount}:${ts}`)) === 1; },

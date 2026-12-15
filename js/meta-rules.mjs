@@ -44,7 +44,7 @@ export const META = {
 export const emptyMeta = () => ({ pity: {}, nss: 0, day: { d: "", n: 0 }, shift: { at: 0, lvl: 0 }, notify: true, last: null, promos: [], earnDay: { d: "", n: 0 }, bossDay: { d: "", n: 0, run: "" }, lastRun: { id: "", n: 0 }, once: {}, weekly: { w: -1, n: 0 } });
 
 // что видит клиент
-export const metaView = (s, now) => ({ nss: s.nss, pity: s.pity, notify: s.notify, promos: s.promos.map((p) => (p.race || !META.promosOpen ? { ...p, code: "NSS-******" } : p)) /* скрытый код в телефон не уходит */, weekly: s.weekly.w === weekOf(now) ? s.weekly.n : 0, shift: { at: s.shift.at, lvl: s.shift.lvl || 0, fill: shiftFill(s, now) } });
+export const metaView = (s, now) => ({ nss: s.nss, earnDay: { ...s.earnDay }, pity: s.pity, notify: s.notify, promos: s.promos.map((p) => (p.race || !META.promosOpen ? { ...p, code: "NSS-******" } : p)) /* скрытый код в телефон не уходит */, weekly: s.weekly.w === weekOf(now) ? s.weekly.n : 0, shift: { at: s.shift.at, lvl: s.shift.lvl || 0, fill: shiftFill(s, now) } });
 export const shiftLevel = (lvl) => META.shift.levels[lvl || 0];
 // неделя гонки и Кейса недели: с понедельника по воскресенье по Москве
 const MSK = 3 * 3600 * 1000, WEEK = 7 * 864e5;
@@ -99,22 +99,36 @@ export function openCase(state, { caseId, openId, now, rng }) {
     return { ok: true, result };
 }
 
-export const shiftFill = (state, now) => (state.shift.at ? Math.min(1, (now - state.shift.at) / META.shift.fullMs) : 0);
+export const shiftFill = (state, now) => (state.shift.at ? Math.max(0, Math.min(1, (now - state.shift.at) / META.shift.fullMs)) : 0);
+
+export function shiftPayout(state, now, nikita = false) {
+    const fill = shiftFill(state, now);
+    const k = fill * shiftLevel(state.shift.lvl).mult;
+    const cap = nikita ? META.nikita.dayNss : META.dayNss;
+    const earnedToday = state.earnDay?.d === dayOf(now) ? state.earnDay.n : 0;
+    const gross = Math.floor(META.shift.nss * k * (nikita ? META.nikita.nss : 1));
+    const nss = Math.min(gross, Math.max(0, cap - earnedToday));
+    return { fill, usdt: Math.floor(META.shift.usdt * k), nss, limited: nss < gross };
+}
 
 // Ночная смена: первый вызов — Никита вышел на смену; дальше — забрать накопленное и начать заново
 export function collectShift(state, now, nikita = false) {
     if (!state.shift.at) { state.shift.at = now; return { ok: true, result: { started: true, usdt: 0, nss: 0 } }; }
     if (now - state.shift.at < META.shift.minMs) return { ok: false, status: 403, error: "too_early", at: state.shift.at + META.shift.minMs };
-    const k = shiftFill(state, now) * shiftLevel(state.shift.lvl).mult, usdt = Math.floor(META.shift.usdt * k), nss = nikita ? earn(state, Math.floor(META.shift.nss * k * META.nikita.nss), now, META.nikita.dayNss) : earn(state, Math.floor(META.shift.nss * k), now);
+    const { usdt, nss } = shiftPayout(state, now, nikita);
+    earn(state, nss, now, nikita ? META.nikita.dayNss : META.dayNss);
     state.shift.at = now;
     return { ok: true, result: { started: false, usdt, nss } };
 }
 
 // новый бак: копилка больше, сразу и навсегда. Карты списывает вызывающий (у них свой баланс)
 export const nextShift = (state) => META.shift.levels[(state.shift.lvl || 0) + 1] || null;
-export function upgradeShift(state) {
+export function upgradeShift(state, target = (state.shift.lvl || 0) + 1) {
+    const level = state.shift.lvl || 0;
+    if (!Number.isInteger(target) || target < 1 || target > level + 1) return { ok: false, status: 400, error: "bad_level" };
+    if (target <= level) return { ok: true, result: { lvl: level, already: true } };
     if (!nextShift(state)) return { ok: false, status: 409, error: "max" };
-    state.shift.lvl = (state.shift.lvl || 0) + 1;
+    state.shift.lvl = target;
     return { ok: true, result: { lvl: state.shift.lvl } };
 }
 

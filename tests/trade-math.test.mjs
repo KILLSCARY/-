@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pnl, pathAt, priceAt, leverState, leverRun, arbResult, spreadOf } from '../js/trade-math.mjs';
+import { pnl, pathAt, priceAt, leverState, leverRun, leverCrossing, arbResult, spreadOf } from '../js/trade-math.mjs';
 import { LEARN } from '../js/config.js';
 
 test('лонг зарабатывает на росте, шорт — на падении', () => {
@@ -26,6 +26,16 @@ test('плечо умножает и прибыль, и убыток; больш
     assert.ok(x20.stoppedAt !== null && x20.calledAt !== null && x20.calledAt <= x20.stoppedAt);
     assert.equal(x20.pl, -8000);
     assert.ok(x1.pl > x20.pl);
+});
+
+test('первое пересечение порога на плавном графике совпадает с ценой ликвидации', () => {
+    const { path, start } = LEARN.lever;
+    const t = leverCrossing(path, 0.04);
+    assert.ok(t > 0.3 && t < 0.75);
+    assert.ok(leverCrossing(path, 0.025) < t);
+    assert.equal(priceAt(path, start, t, 0, true), 9600);
+    assert.equal(leverCrossing(path, 0.06), 0.75);
+    assert.equal(leverCrossing(path, 0.08), null);
 });
 
 test('арбитраж: заработок на сокращении разницы, а при росте разницы — убыток', () => {

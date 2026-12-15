@@ -213,7 +213,8 @@ export class Winter {
             shop: new THREE.MeshBasicMaterial({ map: shopTexture(), color: 0xffe5c8 }),
             glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
             flatSnow: new THREE.MeshBasicMaterial({ vertexColors: true }), // ровный белый снег у домов: освещённый на телефоне выходил серым
-            soft: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+            // Пятна и ореолы состоят из плоских карточек. Обе стороны видны за один проход.
+            soft: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
                 map: texture(64, 64, (g, w, h) => {
                     const fade = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
                     fade.addColorStop(0, 'rgba(255,255,255,.65)'); fade.addColorStop(.35, 'rgba(255,255,255,.28)'); fade.addColorStop(1, 'rgba(255,255,255,0)');
@@ -221,7 +222,7 @@ export class Winter {
                 }) }),
         };
         this.materials.halo = new THREE.MeshBasicMaterial({ map: this.materials.soft.map, vertexColors: true,
-            transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+            transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, toneMapped: false });
         this.geometry = {
             box: new THREE.BoxGeometry(1, 1, 1),
             ball: this.world.tier.lite ? new THREE.SphereGeometry(1, 6, 4) : new THREE.SphereGeometry(1, 10, 7), // шапки снега на столбиках: их сотни

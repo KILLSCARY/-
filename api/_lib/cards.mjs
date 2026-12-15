@@ -28,7 +28,10 @@ export const CASE_CARDS = { merchant: [1, 1], conqueror: [2, 3] };
 export async function handleCards(action, body, who, { store, env = process.env, now = Date.now() }) {
     const cfg = cardsConfig(env);
     if ((action === "cards" || action === "cardrun") && cfg.testCards > 0) await store.cardTestOnce(who.id, cfg.testCards);
-    if (action === "cards") return { status: 200, json: { cards: await store.cardBalance(who.id), heroes: heroesOf(await store.perks(who.id)) } };
+    if (action === "cards") {
+        const perks = await store.perks(who.id);
+        return { status: 200, json: { cards: await store.cardBalance(who.id), heroes: heroesOf(perks), perks } };
+    }
     if (action === "cardrun") {
         const runId = `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
         await store.cardRunStart(who.id, runId, now, cfg.runTtlSec);
@@ -58,11 +61,9 @@ export async function handleCards(action, body, who, { store, env = process.env,
     if (action === "cardbuy") {
         const item = String(body.item || ""), price = Object.hasOwn(CARD_PRICES, item) ? CARD_PRICES[item] : 0;
         if (!price) return { status: 400, json: { error: "bad_item" } };
-        if (isHero(item) && (await store.perks(who.id))[item] > 0) // уже куплен — второй раз не списываем
-            return { status: 200, json: { ok: true, item, price: 0, owned: true, cards: await store.cardBalance(who.id), perks: await store.perks(who.id) } };
-        const r = await store.cardSpend(who.id, price, String(body.item));
+        const r = await store.cardSpend(who.id, price, item, isHero(item));
         if (!r.ok) return { status: 402, json: { error: "not_enough", cards: r.cards } };
-        return { status: 200, json: { ok: true, item: body.item, price, cards: r.cards, perks: await store.perks(who.id) } };
+        return { status: 200, json: { ok: true, item, price: r.owned ? 0 : price, ...(r.owned && { owned: true }), cards: r.cards, perks: await store.perks(who.id) } };
     }
     return null;
 }

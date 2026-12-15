@@ -5,11 +5,16 @@ const wa = window.Telegram?.WebApp;
 const inTelegram = Boolean(wa && wa.initData);
 const atLeast = (v) => Boolean(inTelegram && wa.isVersionAtLeast?.(v));
 
-// CloudStorage иногда отвечает секундами — дольше timeout мс не ждём (undefined — «не дождались», null — пусто/ошибка)
+// undefined — чтение не удалось, null — облако подтвердило отсутствие записи.
 function cloudGet(key, timeout = 2500) {
     return new Promise((resolve) => {
-        if (timeout) setTimeout(() => resolve(undefined), timeout);
-        wa.CloudStorage.getItem(key, (err, value) => resolve(err ? null : value));
+        const timer = timeout && setTimeout(() => resolve(undefined), timeout);
+        try {
+            wa.CloudStorage.getItem(key, (err, value) => {
+                clearTimeout(timer);
+                resolve(err ? undefined : value || null);
+            });
+        } catch { clearTimeout(timer); resolve(undefined); }
     });
 }
 
@@ -72,42 +77,44 @@ export const tg = {
     },
 
     localBest() {
-        try { return Number(localStorage.getItem("p2p_best")) || 0; } catch { return 0; }
+        try { return Number(localStorage.getItem("pmb_best")) || 0; } catch { return 0; }
     },
 
     async getBest() {
         const local = this.localBest();
         if (!atLeast("6.9")) return local;
-        const cloud = await cloudGet("best");
+        const cloud = await cloudGet("pmb_best");
         return Math.max(local, Number(cloud ?? 0) || 0);
     },
 
     saveBest(score) {
-        try { localStorage.setItem("p2p_best", String(score)); } catch {}
-        if (atLeast("6.9")) wa.CloudStorage.setItem("best", String(score), () => {});
+        try { localStorage.setItem("pmb_best", String(score)); } catch {}
+        if (atLeast("6.9")) wa.CloudStorage.setItem("pmb_best", String(score), () => {});
     },
 
     // Профиль игрока (кошелёк, покупки) — JSON с отметкой времени t; из локальной и облачной копии берём свежую
     // локальная копия — сразу, без ожидания; облачная — потом, если она свежее (см. Profile)
     localProfile() {
-        try { return JSON.parse(localStorage.getItem("p2p_profile") || "null"); } catch { return null; }
+        try { return JSON.parse(localStorage.getItem("pmb_profile") || "null"); } catch { return null; }
     },
 
     // ждём облако без таймаута: если не дождаться и записать поверх, старая копия с этого телефона затрёт свежую
     async cloudProfile() {
         if (!atLeast("6.9")) return null;
-        try { return JSON.parse((await cloudGet("profile", 0)) || "null"); } catch { return null; }
+        const raw = await cloudGet("pmb_profile", 0);
+        if (raw == null) return raw;
+        try { return JSON.parse(raw); } catch { return undefined; }
     },
 
     // cloud: false — только в память телефона (пока облачная копия не прочитана)
     saveProfile(data, { cloud = true } = {}) {
         const text = JSON.stringify(data);
-        try { localStorage.setItem("p2p_profile", text); } catch {}
-        if (cloud && atLeast("6.9")) wa.CloudStorage.setItem("profile", text, () => {});
+        try { localStorage.setItem("pmb_profile", text); } catch {}
+        if (cloud && atLeast("6.9")) wa.CloudStorage.setItem("pmb_profile", text, () => {});
     },
 
     share(text, url) {
-        const link = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+        const link = `https://t.me/share/url?url=${encodeURIComponent(url || location.origin + location.pathname)}&text=${encodeURIComponent(text)}`;
         if (inTelegram) wa.openTelegramLink(link);
         else window.open(link, "_blank");
     },

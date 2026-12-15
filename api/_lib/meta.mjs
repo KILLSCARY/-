@@ -97,6 +97,26 @@ export async function settleRace({ store, env = process.env, now = Date.now(), r
     return { settled: top.length };
 }
 
+async function buyShiftLevel(store, id, target, now) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const raw = await store.metaGet(id);
+        const state = raw ? { ...emptyMeta(), ...JSON.parse(raw) } : emptyMeta();
+        const next = nextShift(state);
+        if (target === undefined) {
+            if (!next) return { status: 409, json: { error: "max" } };
+            target = (state.shift.lvl || 0) + 1; // старые клиенты запрашивали просто следующий уровень
+        }
+        const out = upgradeShift(state, target);
+        if (!out.ok) return { status: out.status, json: { error: out.error } };
+        if (out.result.already) return { status: 200, json: { ...out.result, cards: await store.cardBalance(id), meta: view(state, now) } };
+        const paid = await store.buyShift(id, raw, JSON.stringify(state), next.price);
+        if (paid.status === 409) continue;
+        if (paid.status === 402) return { status: 402, json: { error: "not_enough", cards: paid.cards } };
+        return { status: 200, json: { ...out.result, cards: paid.cards, meta: view(state, now) } };
+    }
+    return { status: 409, json: { error: "busy" } };
+}
+
 export async function handleMeta(action, body, who, { store, env = process.env, now = Date.now(), rng = Math.random, fetchImpl = fetch }) {
     const fail = (o) => ({ status: o.status, json: { error: o.error, ...(o.at ? { at: o.at } : {}) } });
     if (action === "meta") {
@@ -113,6 +133,7 @@ export async function handleMeta(action, body, who, { store, env = process.env, 
         if (out.result.cardsN) { // Карты ведёт отдельный баланс — со своим лимитом и защитой от повтора по openId
             const cfg = cardsConfig(env), c = await store.caseCardGrant(who.id, openId, out.result.cardsN, new Date(now).toISOString().slice(0, 10), cfg.caseDaily, cfg.runTtlSec);
             json.cards = c.cards;
+            if (c.reason === "day_limit") json.cardsN = 0;
         }
         return { status: 200, json };
     }
@@ -124,14 +145,7 @@ export async function handleMeta(action, body, who, { store, env = process.env, 
         await raceAdd(store, who, out.result.nss, now);
         return { status: 200, json: { ...out.result, meta: view(state, now) } };
     }
-    if (action === "shiftup") {
-        const raw = await store.metaGet(who.id), next = nextShift(raw ? { ...emptyMeta(), ...JSON.parse(raw) } : emptyMeta());
-        if (!next) return { status: 409, json: { error: "max" } };
-        const paid = await store.cardSpend(who.id, next.price, "");
-        if (!paid.ok) return { status: 402, json: { error: "not_enough", cards: paid.cards } };
-        const { out, state } = await changeMeta(store, who.id, (s) => upgradeShift(s));
-        return out.ok ? { status: 200, json: { ...out.result, cards: paid.cards, meta: view(state, now) } } : fail(out);
-    }
+    if (action === "shiftup") return buyShiftLevel(store, who.id, body.level, now);
     if (action === "promobuy") {
         const { out, state } = await changeMeta(store, who.id, (s) => buyPromo(s, { promoId: String(body.promo || ""), now, rng }));
         if (!out.ok) return fail(out);

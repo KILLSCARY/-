@@ -3,7 +3,7 @@
 import { prize } from "./prize.js";
 import { emptyMeta, metaView, openCase, collectShift, upgradeShift, runReward, bossReward, buyPromo, awardOnce, META } from "./meta-rules.mjs";
 
-const KEY = "p2p_meta_local";
+const KEY = "pmb_meta_local";
 const load = () => { try { return { ...emptyMeta(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return emptyMeta(); } };
 const local = (fn) => {
     const s = load(), out = fn(s), now = Date.now();
@@ -21,5 +21,5 @@ export const metaApi = {
     localRun(runId, distance, hero) { return local((s) => runReward(s, { runId, distance, now: Date.now(), nikita: hero === "nikita" })); },
     bossWin(runId) { return prize.online ? prize.bossWin(runId) : Promise.resolve(local((s) => bossReward(s, { runId, now: Date.now() }))); },
     shift(hero) { return prize.online ? prize.shift(hero) : Promise.resolve(local((s) => collectShift(s, Date.now(), hero === "nikita"))); },
-    shiftUp() { return prize.online ? prize.shiftUp() : Promise.resolve(local((s) => upgradeShift(s))); }, // вне Telegram Карты списывает city.js
+    shiftUp(level) { return prize.online ? prize.shiftUp(level) : Promise.resolve(local(s => upgradeShift(s, level))); },
 };

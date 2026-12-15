@@ -1,5 +1,5 @@
 // Вкладки NS Store: «Ночная смена» и промокоды. Числа и правила — js/meta-rules.mjs, ответы — js/meta-client.js.
-import { META, shiftLevel } from "./meta-rules.mjs";
+import { META, shiftLevel, shiftPayout } from "./meta-rules.mjs";
 import { prize } from "./prize.js";
 import { tg } from "./tg.js";
 import { NS_STORE_URL } from "./config.js";
@@ -10,21 +10,23 @@ const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 // ---- ночная смена ----
 export function renderShift(hub, box) {
     const m = hub.meta, lvl = shiftLevel(m.shift.lvl), next = META.shift.levels[(m.shift.lvl || 0) + 1];
-    const mult = lvl.mult;
-    const fill = m.shift.at ? Math.min(1, (Date.now() - m.shift.at) / META.shift.fullMs) : 0;
-    const left = m.shift.at + META.shift.fullMs - Date.now(), early = m.shift.at && Date.now() - m.shift.at < META.shift.minMs;
+    const now = Date.now(), age = now - m.shift.at, early = m.shift.at && age < META.shift.minMs;
+    const nikita = hub.game.heroId === "nikita" && (!prize.online || hub.p.data.heroes.includes("nikita"));
+    const { fill, usdt, nss, limited } = shiftPayout(m, now, nikita);
+    const left = m.shift.at + META.shift.fullMs - now;
     box.innerHTML = "";
     const card = document.createElement("div");
     card.className = "shift-card";
     card.innerHTML = `<img class="shift-art" src="img/night-shift.webp?v=1" alt="">
         <h3>Ночная смена</h3>
-        <p>${m.shift.at ? `Никита дежурит у мусорного бака в поисках секса и NSS Коинов` : "Никита дежурит у мусорного бака в поисках секса и NSS Коинов, пока тебя нет"}</p>
+        <p>${m.shift.at ? "Никита на смене. Когда заберёшь накопленное, начнётся следующая смена." : `Никита собирает золото и NSS, пока тебя нет. Забрать накопленное можно через ${META.shift.minMs / 60000} минут. Копилка заполнится за ${META.shift.fullMs / 3600000} часов.`}</p>
         ${m.shift.at ? `<div class="shift-row"><span>Копилка</span><span>${fill >= 1 ? "полная" : `${Math.round(fill * 100)}% · полная через ${Math.ceil(left / 3600000)} ч`}</span></div>
         <div class="shift-bar"><i style="width:${fill * 100}%"></i></div>
-        <div class="shift-row shift-sum"><b>${num(META.shift.usdt * mult * fill)} золота</b><b class="nss">${Math.floor(META.shift.nss * mult * fill)} NSS</b></div>` : ""}`;
+        <div class="shift-row shift-sum"><b>${num(usdt)} золота</b><b class="nss">${nss} NSS</b></div>
+        ${limited ? "<p>Сумму NSS ограничивает остаток дневного лимита.</p>" : ""}` : ""}`;
     const go = document.createElement("button");
     go.className = "btn btn-main";
-    go.textContent = !m.shift.at ? "Отправить на смену" : early ? "Копилка почти пуста" : "Забрать";
+    go.textContent = !m.shift.at ? "Отправить на смену" : early ? `Забрать через ${Math.ceil((META.shift.minMs - age) / 60000)} мин` : "Забрать";
     go.disabled = !!early;
     go.onclick = async () => {
         go.disabled = true;
@@ -42,21 +44,32 @@ export function renderShift(hub, box) {
     const up = document.createElement("div");
     up.className = "shift-up";
     if (next?.art) up.classList.add("has-art");
-    up.innerHTML = `${next?.art ? `<img src="${next.art}" alt="">` : ""}<div><b>${next ?`Новый бак: ${next.name}` : "Все баки твои"}</b><span>${next ? `Копилка ×${next.mult} вместо ×${lvl.mult}` : `Копилка ×${lvl.mult}`}</span></div>`;
+    up.innerHTML = `${next?.art ? `<img src="${next.art}" alt="">` : ""}<div><b>${next ? `Бак «${next.name}» для смены` : "Все баки твои"}</b><span>${next ? `Награда за смену: ×${lvl.mult} → ×${next.mult}.` : `Награда за смену ×${lvl.mult}`}</span></div>`;
     if (next) {
         const b = document.createElement("button");
         b.className = "btn-small btn-gold";
-        b.innerHTML = `<img class="ico-card" src="img/bar.svg?v=1" alt="Слитки"> ${next.price}`;
-        b.disabled = hub.p.cards < next.price;
+        b.textContent = `Купить бак за ${next.price} слитков`;
+        const wallet = document.createElement("span");
+        wallet.textContent = `Слитки: ${num(hub.p.cards)} · ${hub.p.cards < next.price ? `не хватает ${num(next.price - hub.p.cards)}` : `останется ${num(hub.p.cards - next.price)}`}`;
+        up.querySelector("div").append(wallet);
+        b.disabled = !!hub.shiftBuying || hub.p.cards < next.price;
         b.onclick = async () => {
-            if (!prize.online && !hub.p.payCards(next.price)) return hub.toast("Не хватает Карт");
-            const r = await metaApi.shiftUp();
-            if (r.status !== 200) return hub.toast(r.error === "not_enough" ? "Не хватает Карт" : "Не получилось, попробуй ещё раз");
-            hub.meta = r.meta;
-            if (typeof r.cards === "number") hub.p.setCards(r.cards);
-            hub.toast(`Бак куплен: ${next.name}`);
-            hub.game.audio.play("buy");
-            hub.render();
+            if (hub.shiftBuying || hub.p.cards < next.price) return;
+            hub.shiftBuying = b.disabled = true;
+            try {
+                const r = await metaApi.shiftUp((m.shift.lvl || 0) + 1);
+                if (typeof r?.cards === "number") hub.p.setCards(r.cards);
+                if (r?.status !== 200) return hub.toast(r?.error === "not_enough" ? "Не хватает слитков" : "Покупку подтвердить не удалось. Попробуй ещё раз.");
+                if (!prize.online && !r.already) hub.p.payCards(next.price);
+                hub.meta = r.meta;
+                hub.toast(r.already ? "Этот бак уже куплен" : `Куплен бак «${next.name}». Слитки: −${next.price}, остаток ${num(hub.p.cards)}`);
+                if (!r.already) hub.game.audio.play("buy");
+            } catch {
+                hub.toast("Не удалось проверить покупку. Попробуй ещё раз.");
+            } finally {
+                hub.shiftBuying = false;
+                hub.render();
+            }
         };
         up.append(b);
     }
@@ -70,7 +83,7 @@ export function renderPromos(hub, box) {
     box.innerHTML = "";
     const intro = document.createElement("div");
     intro.className = "promo-intro";
-    intro.innerHTML = `<b class="nss">${m.nss} NSS</b><p>NSS дают забеги, смена и Кейс недели. За NSS — скидка на настоящие товары NS Store: один код в неделю, действует 72 часа. На деньги NSS не меняются.</p>`;
+    intro.innerHTML = `<b class="nss">${m.nss} NSS</b><p>${META.promosOpen ? "Промокод даёт скидку в NS Store и действует 72 часа. Новый можно взять через неделю." : "Обмен NSS на промокоды пока закрыт. Здесь можно посмотреть цены и накопить NSS за забеги, смену и Кейс недели."}</p>`;
     box.append(intro);
     for (const p of META.promos) {
         const row = document.createElement("div");

@@ -1,0 +1,133 @@
+import { FIGHTERS, STORIES } from "./config.js";
+import { STORY_ROUTES } from "./story-routes.mjs";
+import { tg } from "./tg.js";
+
+export function showStoryRoute(game, chapterId, onFinish, { preview = false, onExit } = {}) {
+    const chapter = STORY_ROUTES[chapterId];
+    const screen = document.getElementById("story-route");
+    const title = screen.querySelector("#route-title");
+    const actions = screen.querySelector("#route-actions");
+    const story = screen.querySelector(".route-story");
+    const review = screen.querySelector("#route-review");
+    const profile = game.profile;
+    const saved = preview ? null : profile.data.storyRouteDraft;
+    let route = saved?.chapter === chapterId && chapter.routes.find(r => r.id === saved.route);
+    let choice = route && route.choices.find(c => c.id === saved.choice);
+    let active = true;
+    let lastTap;
+
+    const portrait = FIGHTERS[STORIES.find(s => s.id === chapterId).opponent].portrait;
+    screen.querySelector("#route-portrait").src = portrait;
+    screen.querySelector("#route-place").textContent = preview ? `Просмотр · ${chapter.location}` : `Глава ${chapterId} · ${chapter.location}`;
+    screen.querySelector('[data-route-action="menu"]').textContent = preview && onExit ? "К настройкам" : "В меню";
+    const speaker = screen.querySelector("#route-speaker");
+    const memory = screen.querySelector("#route-memory");
+    memory.textContent = chapter.callbacks?.[profile.data.storyRoutes?.[chapterId - 1]?.route] || "";
+    const calculation = !preview && chapterId === 2 && game.cordonReview?.text;
+    review.querySelector("p").textContent = calculation || "";
+    review.open = false;
+
+    function save() {
+        if (preview) return;
+        profile.data.storyRouteDraft = { chapter: chapterId, route: route?.id || null, choice: choice?.id || null };
+        profile.save();
+    }
+
+    function button(type, value, label, note, className) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset[type] = value;
+        b.textContent = label;
+        if (className) b.className = className;
+        if (note) {
+            const small = document.createElement("small");
+            small.textContent = note;
+            b.append(small);
+        }
+        actions.append(b);
+    }
+
+    function render() {
+        speaker.textContent = choice ? "Что получилось" : route ? "Твоё решение" : chapter.speaker;
+        title.textContent = route ? route.label : chapter.title;
+        screen.querySelector("#route-text").textContent = choice ? choice.outcome : route ? route.scene : chapter.intro;
+        memory.hidden = !!route || !memory.textContent;
+        review.hidden = !!route || !calculation;
+        actions.replaceChildren();
+        if (choice) {
+            if (choice.success) {
+                const finish = preview ? "Закрыть просмотр" : chapterId === 3 ? "Завершить сезон" : "Завершить главу";
+                button("routeAction", "continue", finish, "", "route-next");
+            } else {
+                button("routeAction", "retry", "Попробовать другое решение", "", "route-next");
+                button("routeAction", "paths", "Выбрать другой путь", "", "route-back");
+            }
+        } else if (route) {
+            for (const c of route.choices) button("choice", c.id, c.label);
+            button("routeAction", "paths", "К выбору пути", "", "route-back");
+        } else {
+            for (const r of chapter.routes) button("route", r.id, r.label, r.teaser);
+        }
+        screen.scrollTop = 0;
+        story.classList.remove("route-enter");
+        void story.offsetWidth;
+        story.classList.add("route-enter");
+        title.focus({ preventScroll: true });
+    }
+
+    function close() {
+        if (!active) return;
+        active = false;
+        screen.removeEventListener("click", click);
+        window.removeEventListener("keydown", keydown);
+        tg.backButton(false);
+        screen.hidden = true;
+    }
+    function menu() {
+        if (!active) return;
+        close();
+        if (onExit) onExit();
+        else game.toMenu();
+    }
+    function keydown(event) {
+        if (event.key === "Escape" || event.key === "Backspace") {
+            event.preventDefault();
+            menu();
+        }
+    }
+    function click(event) {
+        const b = event.target.closest("button");
+        if (!active || !b) return;
+        // Два тапа в одной точке не должны выбрать ещё и ответ на следующем экране.
+        if (event.detail && lastTap && event.timeStamp - lastTap.time < 360 &&
+            Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 16) return;
+        lastTap = event.detail ? { time: event.timeStamp, x: event.clientX, y: event.clientY } : null;
+        const action = b.dataset.routeAction;
+        if (action === "menu") return menu();
+        if (action === "continue" && choice?.success) {
+            close();
+            return onFinish({ route: route.id, outcome: choice.id });
+        }
+        if (b.dataset.route) {
+            route = chapter.routes.find(r => r.id === b.dataset.route);
+            choice = null;
+        } else if (b.dataset.choice) {
+            choice = route?.choices.find(c => c.id === b.dataset.choice);
+        } else if (action === "paths") {
+            route = null;
+            choice = null;
+        } else if (action === "retry") {
+            choice = null;
+        } else return;
+        save();
+        tg.haptic(choice ? (choice.success ? "success" : "light") : "light");
+        render();
+    }
+
+    game.show("story-route");
+    screen.addEventListener("click", click);
+    window.addEventListener("keydown", keydown);
+    tg.backButton(menu);
+    render();
+    return close;
+}

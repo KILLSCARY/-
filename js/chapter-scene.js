@@ -6,23 +6,23 @@ import { StoryStage } from './story-stage.js';
 export const SCENE_TEXT = {
     arrival: { label: 'ГЛАВА 1 · СТАНЦИЯ «БИРЖА»', lines: [
         'Станция «Биржа». У входа ждёт Горилла — живой, а не в телефоне.',
-        'Горилла: «Дошёл. Мимо инфоцыгана прошёл — голова своя».',
-        '«Дальше рынок. Там всё быстро и по-настоящему. Я буду рядом… в каком-то смысле».',
+        'Горилла: «Дошёл. Мимо Инфоцыганки прошёл — голова своя».',
+        '«Теперь на ночной рынок. Если купить можно за 102 ₽, а продать за 98 ₽, сколько теряешь сразу? Там и проверим».',
     ] },
     arrivalSolo: { label: 'ГЛАВА 1 · СТАНЦИЯ «БИРЖА»', lines: [
-        'Станция «Биржа». Дошёл — и Инфоцыган позади.',
+        'Станция «Биржа». Дошёл — и Инфоцыганка позади.',
         'В телефоне новое сообщение: «Голова своя. Теперь проверят твои расчёты».',
-        '«Дальше рынок. Там торопят и обещают лишнее. Не поддавайся».',
+        '«На ночном рынке сравни цену покупки и продажи. Разницу между ними называют спредом».',
     ] },
     2: { label: 'ГЛАВА 2 · НОЧЬ НА РЫНКЕ', lines: [
-        'Ночной город. Котировки бегут быстрее тебя.',
-        'Горилла: «Тут всё решают спред, комиссия и плечо. Возьмёшь лишнее — придёт Маржин-колл».',
-        '«Считай риск заранее — и он тебе не страшен».',
+        'На табло две цены. Купить можно за 102 ₽, продать за 98 ₽. Разница — спред.',
+        'Плечо показывает, во сколько раз сумма сделки больше твоих собственных денег.',
+        'Маржин-колл ждёт на смене. По дороге разбери четыре вопроса, а в торговом зале выясни, где в отчёте ошибка.',
     ] },
     3: { label: 'ГЛАВА 3 · ЗОЛОТО И ВАЛЮТА', lines: [
         'Золото, валюта и две площадки. Сюда доходят немногие.',
-        'Горилла: «Арбитраж — когда одно и то же стоит по-разному на MOEX и на Forex. Разница маленькая, комиссии настоящие».',
-        '«Экзамен принимает Павел Инаков. И не удивляйся, если его голос покажется знакомым».',
+        'Горилла: «На двух табло цена разная. Прежде чем считать прибыль, вычти комиссии за покупку и продажу».',
+        '«У штаба тебя ждёт Павел Инаков. Не удивляйся, если его голос покажется знакомым».',
     ] },
 };
 
@@ -53,7 +53,8 @@ export class ChapterScene {
         this.caption = document.getElementById('phone-cutscene-text');
         this.label.textContent = SCENE_TEXT[key].label;
         this.lines = SCENE_TEXT[key].lines;
-        this.caption.textContent = this.lines[0];
+        this.lineIndex = 0;
+        this.caption.textContent = this.lines[this.lineIndex];
         this.ui.hidden = false;
         document.getElementById('phone-cutscene-skip').onclick = () => this.finish();
     }
@@ -78,7 +79,11 @@ export class ChapterScene {
         this.stage.update(dt);
         if (this.key === 3) this.clearEntrance();
         const camera = this.game.camera, portrait = camera.aspect < .8;
-        this.caption.textContent = this.lines[Math.min(this.lines.length - 1, Math.floor(this.time / LINE_TIME))];
+        const index = Math.min(this.lines.length - 1, Math.floor(this.time / LINE_TIME));
+        if (index !== this.lineIndex) {
+            this.lineIndex = index;
+            this.caption.textContent = this.lines[index];
+        }
         const pull = THREE.MathUtils.smoothstep(this.time, 5, 10.5);
         if (this.key === 'arrival' || this.key === 'arrivalSolo') { // станция справа: камера с другой стороны дороги, к концу — на героя
             camera.position.set(-1.2 * (1 - pull), THREE.MathUtils.lerp(2.2, portrait ? 3.3 : 2.5, pull),

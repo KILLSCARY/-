@@ -7,11 +7,21 @@ globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 
 const { Profile } = await import('../js/profile.js');
 const { CHAPTERS, STORIES } = await import('../js/config.js');
+const { STORY_ROUTES } = await import('../js/story-routes.mjs');
 
-test('три последовательные главы завершаются обычными боями', () => {
+test('у каждой сюжетной главы два проходимых пути, отражённых в следующей главе', () => {
     assert.deepEqual(CHAPTERS.map(c => c.boss), ['mizulina', 'cop', 'pavel']);
     assert.deepEqual(STORIES.map(s => s.chapter), [1, 2, 3]);
-    assert.ok(STORIES.every(s => !s.exam));
+    for (const story of STORIES) {
+        const { routes } = STORY_ROUTES[story.id];
+        assert.equal(new Set(routes.map(r => r.id)).size, 2);
+        for (const route of routes) {
+            assert.ok(route.choices.some(c => c.success && c.outcome));
+            assert.ok(route.choices.some(c => !c.success && c.outcome));
+            assert.equal(new Set(route.choices.map(c => c.id)).size, route.choices.length);
+            if (!story.final) assert.ok(STORY_ROUTES[story.id + 1].callbacks[route.id]);
+        }
+    }
 });
 
 test('старый профиль сохраняет валюту, награды, фразы и пройденные сюжетные бои', async () => {

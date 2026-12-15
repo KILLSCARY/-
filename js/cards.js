@@ -174,17 +174,18 @@ export class CardGirls {
         girl.rotation.y = -Math.sign(x) * 0.6; // к бегущему, вполоборота к дороге
         const card = girl.userData.card, h = girl.userData.cardHome;
         if (card.parent !== h.parent) { h.parent.add(card); }
-        card.position.copy(h.p); card.rotation.copy(h.r); card.scale.copy(h.s); card.visible = true;
+        const refused = this.g.perk?.stink && Math.random() < 0.5;
+        card.position.copy(h.p); card.rotation.copy(h.r); card.scale.copy(h.s); card.visible = !refused;
         // банки по кругу — две девушки подряд не дают одинаковую карту
         this.bankI = (this.bankI + 1) % this.banks.length;
         const bank = this.banks[this.bankI];
         card.material = this.cardMats(bank);
         girl.userData.cardGlow.material = bank.glow;
-        girl.userData.bubble.textContent = bank.line;
-        girl.userData.bubble.style.setProperty("--bc", `#${bank.glow.toString(16).padStart(6, "0")}`);
-        Object.assign(girl.userData, { active: true, lane: side, taken: false, missed: false, toss: null, onRoad: false, bank });
+        girl.userData.bubble.textContent = refused ? "Никита, сегодня без слитка!" : bank.line;
+        girl.userData.bubble.style.setProperty("--bc", `#${bank.glow.color.getHexString()}`);
+        Object.assign(girl.userData, { active: true, lane: side, taken: Boolean(refused), missed: false, toss: null, onRoad: false, bank });
         girl.visible = true;
-        this.hint(`Слиток ${bank.of} ${side ? "справа →" : "← слева"}`); // подсказка: где она и что делать
+        this.hint(refused ? "Никите в этот раз не дали слиток" : `Слиток ${bank.of} ${side ? "справа →" : "← слева"}`);
         return true;
     }
 
@@ -205,7 +206,7 @@ export class CardGirls {
                 const cam = g.camera;
                 if (cam) { c.parent.getWorldQuaternion(this._q); c.quaternion.copy(this._q.invert().multiply(cam.quaternion)); }
             }
-            if (u.cardGlow) u.cardGlow.material.opacity = 0.75 + Math.sin(performance.now() / 180) * 0.25;
+            if (!u.taken && u.cardGlow) u.cardGlow.material.opacity = 0.75 + Math.sin(performance.now() / 180) * 0.25;
             // подбежал — девушка кидает карту на дорогу: дугой из руки на её (крайнюю) полосу, чуть ближе к герою
             if (!u.taken && !u.toss && p.position.z > CARDS.tossAt) {
                 const from = new THREE.Vector3(); c.getWorldPosition(from);

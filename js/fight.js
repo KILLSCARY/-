@@ -10,6 +10,7 @@ import { clone as cloneSkinned } from "./vendor/jsm/SkeletonUtils.js";
 import { loadModel, upgradeTextures } from "./models.js";
 import { FIGHT, FIGHT_CLIPS, FIGHTERS, MASK_SCENE, NIKITA_ITEMS, NIKITA_BAG } from "./config.js";
 import { MaskScene } from "./maskscene.js";
+import { makeItems } from "./hecklers.js";
 import { tg } from "./tg.js";
 import { canBlock, raiseBlock, isParry, phase2Of, inPhase2, zoneDamage } from "./fightrules.js";
 
@@ -101,6 +102,7 @@ export class Fight {
         this.shake = 0;
         this.phase = "load"; // load → intro → fight → roundEnd → end
         this.group = new THREE.Group();
+        this.modelTextures = new Set();
         game.scene.add(this.group);
         this.sparks = [];
         this.build();
@@ -116,7 +118,7 @@ export class Fight {
         this.maskOn = !!(this.exam || this.opts.mask) && MASK_SCENE.on;
         const gor = this.maskOn; // сцена «Маска» (v6): модель Гориллы, голова костюма — отдельная сетка gorilla_head
         let left = gor ? 3 : 2;
-        if (gor) loadModel(MASK_SCENE.model, (gltf) => { this.gorGltf = gltf; if (--left === 0) this.ready(); }, () => { if (--left === 0) this.ready(); });
+        if (gor) loadModel(MASK_SCENE.model, (gltf) => { if (this.disposed) return; this.gorGltf = gltf; if (--left === 0) this.ready(); }, () => { if (--left === 0) this.ready(); });
         // экран загрузки уже показан игрой (Game.showFightLoad, сразу после заставки «БОСС»); снимает его ready()
         if ($("f-load").hidden) { $("f-load").classList.remove("out"); $("f-load").hidden = false; }
         // сеть подвисла и модель не пришла ни с успехом, ни с ошибкой — не держим экран загрузки вечно
@@ -183,6 +185,7 @@ export class Fight {
 
         $("f-name-l").textContent = this.heroCfg.short || this.heroCfg.name; // в шапке боя — «Спиди»
         $("f-name-r").textContent = this.oppCfg.name;
+        $("f-health-bonus").hidden = true;
         { const el = $("f-ph-l"); if (el) el.style.backgroundImage = this.heroCfg.portrait ? `url(${this.heroCfg.portrait})` : ""; }
         { const el = $("f-ph-r"); if (el) el.style.backgroundImage = this.oppCfg.portrait ? `url(${this.oppCfg.portrait})` : ""; }
         $("fight").hidden = false;
@@ -220,6 +223,8 @@ export class Fight {
                 o.frustumCulled = false;
                 o.castShadow = true;
                 o.material = o.material.clone(); // вспышка при попадании — только у этого бойца
+                // HD может сменить встроенную карту после первого кадра. Обе принадлежат этой загрузке.
+                for (const t of Object.values(o.material)) if (t?.isTexture) this.modelTextures.add(t);
                 const cap = f.cfg.capWhite; // белая шляпа Спиди пересвечивается — гасим только почти белые пиксели текстуры
                 if (cap) o.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
                     `#include <map_fragment>\n float wl = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); diffuseColor.rgb *= mix(1.0, ${cap.toFixed(2)}, smoothstep(0.55, 0.9, wl));`); };
@@ -291,17 +296,18 @@ export class Fight {
             this.revealed = true;
             const el = $("f-load");
             el.classList.add("out");
-            setTimeout(() => { if (el.classList.contains("out")) { el.hidden = true; el.classList.remove("out"); } }, 420);
+            this.hideLoadT = setTimeout(() => { el.hidden = true; el.classList.remove("out"); }, 420);
         };
-        const tick = () => { if (++frames >= 3) reveal(); else requestAnimationFrame(tick); };
-        requestAnimationFrame(tick);
-        setTimeout(reveal, 700);
+        const tick = () => { if (++frames >= 3) reveal(); else this.revealFrame = requestAnimationFrame(tick); };
+        this.revealFrame = requestAnimationFrame(tick);
+        this.revealT = setTimeout(reveal, 700);
     }
 
     // модели на месте: шейдеры новых материалов собираем сразу, под экраном загрузки (иначе первый кадр боя «встаёт»)
     ready() {
-        if (this.phase !== "load") return;
+        if (this.disposed || this.phase !== "load") return;
         clearTimeout(this.loadFailT);
+        if (this.f.some(f => !f.model)) return this.loadFailed();
         const go = () => {
             if (this.disposed) return; // бой уже закрыли
             // искра и волна от удара собирали свои шейдеры на первом ударе — посреди раунда кадр вставал на ~0,2 с.
@@ -316,6 +322,7 @@ export class Fight {
                 this.phase = "cut"; this.masked = true;
                 $("fb").classList.add("off");
                 this.cut = new MaskScene(this, "pre", () => { this.cut = null; $("fb").classList.remove("off"); this.phase = "intro"; this.startRound(); });
+                this.gorillaRig = this.cut.gor;
                 this.revealSoon();
                 return;
             }
@@ -323,7 +330,8 @@ export class Fight {
             this.revealSoon();
         };
         $("f-load-sub").textContent = "Почти готово…";
-        setTimeout(go, 60); // дать экрану загрузки отрисовать «Почти готово» до тяжёлой сборки шейдеров
+        // Один кадр для надписи. Пока вкладка скрыта, кадры и сборка шейдеров ждут возвращения.
+        this.prepareFrame = requestAnimationFrame(() => { this.prepareFrame = requestAnimationFrame(go); });
     }
 
     startRound() {
@@ -354,10 +362,24 @@ export class Fight {
             if (L.examIntro?.[1]) setTimeout(() => this.phase !== "end" && this.say(L.examIntro[1]), 2700);
         } else this.say(this.round === 1 ? L.intro : this.round === 2 ? L.round2 || null : this.round === 3 ? L.final : null);
         // начало первого раунда: сколько HP дали ответы на табличках
-        if (this.round === 1 && this.hpBonus > 0) setTimeout(() => this.phase !== "end" && this.g.gorilla?.(`+${this.hpBonus} HP от ответов на табличках`, true, 2600), 600);
-        // подсказка про тап по зонам — в первых боях игрока
+        const bonusLabel = $("f-health-bonus");
+        bonusLabel.hidden = this.round !== 1 || !this.hpBonus;
+        if (!bonusLabel.hidden) {
+            let source = "за верные ответы";
+            const story = this.g.story;
+            if (story?.id === 2 && this.g.profile.data.learn?.done?.[story.learn]) {
+                source = this.g.charges(story) ? "за ответы и игру «Плечо»" : "за игру «Плечо»";
+            }
+            bonusLabel.textContent = `+${this.hpBonus} здоровья ${source}`;
+        }
         const pd = this.g.profile?.data;
-        if (this.round === 1 && !this.exam && pd && (pd.tapHints || 0) < 3) { pd.tapHints = (pd.tapHints || 0) + 1; setTimeout(() => this.phase !== "end" && this.g.gorilla?.("Бей — тапай по экрану: по голове босса — сильнее, по ногам — ногой. Слева — блок, уклон и супер. Блок в момент удара — парирование", false, 3200), this.hpBonus > 0 ? 3600 : 900); }
+        if (this.round === 1 && !this.exam && pd && (pd.tapHints || 0) < 3) {
+            pd.tapHints = (pd.tapHints || 0) + 1;
+            const controls = matchMedia("(pointer: coarse)").matches
+                ? "Нажимай на соперника для удара. При замахе удерживай «Блок»."
+                : "Пробел — удар. При замахе удерживай стрелку вниз для блока.";
+            this.flashHint(`Выиграй два раунда. ${controls}`, 7500);
+        }
         this.bigShown = 0;
         this.hud();
     }
@@ -392,12 +414,17 @@ export class Fight {
         const release = () => { this.holdBlock = false; };
         on("fb-block", "pointerup", release);
         on("fb-block", "pointercancel", release);
+        on("fb-block", "lostpointercapture", release);
+        for (const [id, cmd] of [["fb-dodge", "dodge"], ["fb-super", "super"], ["fb-block", "block"]]) {
+            on(id, "click", e => { if (e.detail === 0) this.input(cmd); }); // клавиатура и экранный диктор
+        }
         // удар — тап по экрану (кнопки «Удар» нет, 30.10): по пустому месту — в корпус, по сопернику — по зоне;
         // свайп вниз — блок, в сторону — уклон, вверх — супер
         let s = null;
-        on("fight", "pointerdown", (e) => { s = { x: e.clientX, y: e.clientY }; });
+        on("fight", "pointerdown", (e) => { if (!e.target.closest("button")) s = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+        on("fight", "pointercancel", (e) => { if (s?.id === e.pointerId) s = null; });
         on("fight", "pointerup", (e) => {
-            if (!s) return;
+            if (s?.id !== e.pointerId) return;
             const dx = e.clientX - s.x, dy = e.clientY - s.y;
             s = null;
             if (Math.hypot(dx, dy) < 28) return this.input(this.tapZone(e.clientX, e.clientY)); // тап по сопернику: голова/корпус — рукой, ноги — ногой
@@ -406,14 +433,22 @@ export class Fight {
         });
         const keys = { j: "punch", " ": "punch", l: "low", k: "super", w: "super", ArrowUp: "super", a: "dodge", d: "dodge", ArrowLeft: "dodge", ArrowRight: "dodge" };
         const kd = (e) => {
+            if (e.target.closest?.("button") && (e.key === "Enter" || e.key === " ")) {
+                if (e.target.id === "fb-block" && this.phase === "fight") {
+                    e.preventDefault();
+                    if (!e.repeat) { this.holdBlock = true; this.input("block"); }
+                }
+                return;
+            }
             if (e.key === "s" || e.key === "ArrowDown") { e.preventDefault(); this.holdBlock = true; this.input("block"); return; }
             const k = keys[e.key];
             if (k && !e.repeat) { e.preventDefault(); this.input(k); }
         };
-        const ku = (e) => { if (e.key === "s" || e.key === "ArrowDown") this.holdBlock = false; };
+        const ku = (e) => { if (e.key === "s" || e.key === "ArrowDown" || (e.target.id === "fb-block" && (e.key === " " || e.key === "Enter"))) release(); };
         addEventListener("keydown", kd);
         addEventListener("keyup", ku);
-        this.unbind.push(() => removeEventListener("keydown", kd), () => removeEventListener("keyup", ku));
+        addEventListener("blur", release);
+        this.unbind.push(() => removeEventListener("keydown", kd), () => removeEventListener("keyup", ku), () => removeEventListener("blur", release));
     }
 
     input(cmd, again = false) {
@@ -444,7 +479,7 @@ export class Fight {
             this.act(h, "dodge", FIGHT.dodgeTime);
             h.cd = h.cfg.dodgeCd ?? FIGHT.dodgeCd;
         } else if (cmd === "super") {
-            if (this.superV < FIGHT.superMax) { this.flashHint("Супер копится от ударов и верных ответов"); return; }
+            if (this.superV < FIGHT.superMax) { this.flashHint("Удары заряжают супер. Нажми, когда кнопка загорится золотом."); return; }
             if (!free) return;
             this.superV = 0;
             this.act(h, "super", FIGHT.superTime);
@@ -491,12 +526,12 @@ export class Fight {
         f.cd = FIGHT.punchCd;
     }
 
-    flashHint(t) {
+    flashHint(t, duration = 1600) {
         const el = $("f-hint");
         el.textContent = t;
         el.hidden = false;
         clearTimeout(this.hintT);
-        this.hintT = setTimeout(() => (el.hidden = true), 1600);
+        this.hintT = setTimeout(() => (el.hidden = true), duration);
     }
 
     // какой приём из клипов играет действие (null — поза из костей поверх стойки)
@@ -634,26 +669,22 @@ export class Fight {
         if (!this.tomatoModel && !this.tomatoLoading) { // своя модель; пока грузится — простая фигура
             this.tomatoLoading = true;
             loadModel(NIKITA_ITEMS.tomato.url, (gltf) => {
+                if (this.disposed) return;
                 const size = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3());
                 gltf.scene.scale.setScalar(0.42 / (Math.max(size.x, size.z) || 1));
                 this.tomatoModel = gltf.scene;
             }, () => {});
         }
-        const m = this.tomatoModel ? this.tomatoModel.clone() : (this.tomatoItems ||= makeItems()).tomato();
-        if (!this.tomatoModel) m.scale.setScalar(1.5);
+        if (!this.tomatoModel && !this.tomatoFallback) {
+            this.tomatoFallback = makeItems().tomato();
+            this.tomatoFallback.scale.setScalar(1.5);
+        }
+        const m = (this.tomatoModel || this.tomatoFallback).clone();
         const from = contact.clone(), to = contact.clone();
         from.z += (att.z ?? 0) - (def.z ?? 0); from.y += 0.3;
         m.position.copy(from);
         this.group.add(m);
-        const start = performance.now(), fly = () => {
-            const k = Math.min(1, (performance.now() - start) / 160);
-            m.position.lerpVectors(from, to, k);
-            m.rotation.x += 0.4;
-            if (k < 1 && !this.disposed) return void requestAnimationFrame(fly);
-            this.group.remove(m);
-            if (!this.disposed) this.spark(to, 1.5, 0xd92b1f);
-        };
-        fly();
+        (this.tomatoes ||= []).push({ mesh: m, from, to, elapsed: 0 });
     }
 
     spark(pos, size, color) {
@@ -787,8 +818,21 @@ export class Fight {
     }
 
     update(dt) {
+        if (this.disposed) return;
         if (this.phase === "end" && !this.left) { this.t += dt; for (const f of this.f) { f.mixer?.update(dt); this.pose(f, dt); } this.camera(dt); return; }
         if (this.phase === "end") return;
+        for (let i = (this.tomatoes?.length || 0) - 1; i >= 0; i--) {
+            const shot = this.tomatoes[i];
+            shot.elapsed += dt;
+            const k = Math.min(1, shot.elapsed / 0.16);
+            shot.mesh.position.lerpVectors(shot.from, shot.to, k);
+            shot.mesh.rotation.x += dt * 24;
+            if (k === 1) {
+                this.group.remove(shot.mesh);
+                this.tomatoes.splice(i, 1);
+                this.spark(shot.to, 1.5, 0xd92b1f);
+            }
+        }
         if (this.bot) this.bot(dt);
         // стоп-кадр и замедление
         if (this.stop > 0) { this.stop -= dt; dt *= 0.05; }
@@ -940,32 +984,46 @@ export class Fight {
     }
 
     finish() {
+        if (this.disposed) return;
         this.phase = "end";
         const win = this.wins[0] > this.wins[1];
         this.big("");
         if (!this.outro) { // экран итога боя: поражение / победа, затем выход
-            this.outro = true;
             const el = document.createElement("div");
+            this.outro = el;
             el.className = `f-result ${win ? "win" : "lose"}`;
-            el.innerHTML = `<b>${win ? "ПОБЕДА" : "ПОРАЖЕНИЕ"}</b><span>${this.wins[0]} : ${this.wins[1]}</span><p></p><button class="btn btn-main">Дальше</button>`;
-            el.querySelector("p").textContent = win ? (this.maskOn ? "Горилла больше не прячется." : "Ещё один шаг к капиталу.") :`«${this.oppCfg.lines.lose}»`;
+            el.innerHTML = `<b>${win ? "ПОБЕДА" : "ПОРАЖЕНИЕ"}</b><span>${this.wins[0]} : ${this.wins[1]}</span><p></p><button class="btn btn-main">К итогам боя</button>`;
+            const firstChapter = this.g.story?.id === 1;
+            el.querySelector("p").textContent = firstChapter
+                ? (win ? "Первая глава пройдена. Дальше — ночной рынок." : "Можно сразу взять реванш. Золото и верные ответы сохраняются.")
+                : win ? (this.maskOn ? "Горилла больше не прячется." : "Ещё один шаг к капиталу.") : `«${this.oppCfg.lines.lose}»`;
             $("fight").appendChild(el);
             this.g.audio?.play(win ? "record" : "crash");
-            const go = () => { if (this.left) return; this.left = true; el.remove(); this.finish(); };
+            const go = () => { if (this.left || this.disposed) return; this.left = true; this.finish(); };
             el.querySelector("button").onclick = go;
             this.outroT = setTimeout(go, this.fast ? 10 : 4500);
             return;
         }
-        clearTimeout(this.outroT);
         this.dispose();
         this.opts.onEnd(win, { rounds: this.wins.slice() });
     }
 
     dispose() {
+        if (this.disposed) return;
         this.disposed = true;
+        this.phase = "end";
+        this.outro?.remove();
+        if (this.cut) this.cut.over = true;
         if (this.g.clipPlane) this.g.clipPlane.constant = 1e6; // забег — снова всё видно
         document.body.classList.remove("in-fight");
         clearTimeout(this.loadFailT);
+        clearTimeout(this.revealT);
+        clearTimeout(this.hideLoadT);
+        clearTimeout(this.bigT);
+        clearTimeout(this.hintT);
+        clearTimeout(this.outroT);
+        cancelAnimationFrame(this.prepareFrame);
+        cancelAnimationFrame(this.revealFrame);
         $("f-load-sub").textContent = "Бойцы выходят на ринг";
         $("fl-title").textContent = "Готовим бой…";
         $("f-load").hidden = true;
@@ -974,6 +1032,9 @@ export class Fight {
         $("fight").classList.remove("exam", "cine");
         for (const o of this.hidden || []) o.visible = true;
         $("f-exam").hidden = true;
+        $("fx-a").replaceChildren();
+        $("fx-charge").onpointerdown = null;
+        $("f-skip").onclick = null;
         $("f-skip").hidden = true; $("f-flash").classList.remove("on", "dark");
         this.g.camera.fov = this.g.baseFov;
         if (this.farWas) this.g.camera.far = this.farWas;
@@ -984,11 +1045,27 @@ export class Fight {
         for (const u of this.unbind || []) u();
         clearTimeout(this.sayT);
         $("f-say").hidden = true;
+        $("f-hint").hidden = true;
         this.g.scene.remove(this.group);
-        this.group.traverse((o) => {
-            if (o.isSkinnedMesh) o.skeleton?.dispose();
-            if (o.isMesh || o.isSprite) { o.material?.map?.dispose?.(); o.material?.dispose?.(); if (!o.isSkinnedMesh) o.geometry?.dispose?.(); }
-        });
+        const resources = this.modelTextures;
+        for (const f of this.f) {
+            const requests = f.model?.userData.hdRequests;
+            if (requests) for (const key of Object.keys(requests)) delete requests[key];
+        }
+        for (const root of [this.group, this.tomatoModel, this.tomatoFallback, this.gorillaRig]) {
+            root?.traverse(o => {
+                if (o.skeleton) resources.add(o.skeleton);
+                // THREE.Sprite использует одну геометрию для всей игры. Геометрия мешей — у этого боя своя.
+                if (o.isMesh) resources.add(o.geometry);
+                if (!o.material) return;
+                for (const m of [].concat(o.material)) {
+                    resources.add(m);
+                    for (const t of Object.values(m)) if (t?.isTexture && t !== sparkTex) resources.add(t);
+                }
+            });
+        }
+        for (const resource of resources) resource.dispose();
+        resources.clear();
     }
 
     // ---- позы из костей ----

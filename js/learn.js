@@ -3,6 +3,7 @@
 // На сервер уходят события «learn:…» (первое время каждого — аналитика), менеджеру — сводка в заявке (summary).
 import { LEARN } from "./config.js";
 import { prize } from "./prize.js";
+import { deckScreen, drawCartridge, pixelArt } from "./cartridge-art.js";
 import { GAMES } from "./minigames.js";
 import { tg } from "./tg.js";
 
@@ -12,10 +13,70 @@ const fmt = (n) => Math.floor(n).toLocaleString("ru-RU").replace(/\s/g, " ");
 // имена шагов для текстов: урок «Арбитраж» и игру «Арбитраж» не путаем — у игр «игра «…»»
 const NAMES = Object.fromEntries(LEARN.steps.map((s) => [s.id, s.kind === "game" ? s.title.replace(/^Игра/, "игра") : s.title]));
 
+const CHAPTER_STARTS = LEARN.steps.flatMap((s, i) => s.group ? [i] : []);
+const cartridgeTitle = step => step.title.replace(/^Игра «(.+)»$/, "$1");
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// Отклик остаётся виден после перехода, даже если сама кнопка уже сменилась.
+function pressFeedback(e) {
+    const button = e.target.closest("button:enabled, summary, .deck-picker");
+    if (!button || reducedMotion.matches) return;
+    if (e.type === "click" && e.detail !== 0) return;
+    if (e.type === "pointerdown" && (!e.isPrimary || e.button !== 0)) return;
+    const rect = button.getBoundingClientRect();
+    const x = e.type === "pointerdown" ? e.clientX : rect.left + rect.width / 2;
+    const y = e.type === "pointerdown" ? e.clientY : rect.top + rect.height / 2;
+    const spark = document.createElement("i");
+    spark.className = "trainer-press";
+    spark.setAttribute("aria-hidden", "true");
+    spark.style.left = x + "px";
+    spark.style.top = y + "px";
+    document.body.append(spark);
+    const effect = spark.animate([
+        { opacity: 1, transform: "translate(-50%, -50%) scale(.22)" },
+        { opacity: .85, offset: .45 },
+        { opacity: 0, transform: "translate(-50%, -50%) scale(1.16)" }
+    ], { duration: 400, easing: "ease-out" });
+    effect.onfinish = effect.oncancel = () => spark.remove();
+}
+
 export class Learn {
     constructor(hub) {
         this.hub = hub;
         this.p = hub.p;
+        for (const screen of [$("view-learn"), $("learn-play")]) {
+            screen.addEventListener("pointerdown", pressFeedback, { passive: true });
+            screen.addEventListener("click", pressFeedback, true);
+        }
+        reducedMotion.addEventListener("change", () => {
+            if (!reducedMotion.matches) return;
+            this.screenEffect?.cancel();
+            this.sweepEffect?.cancel();
+            document.querySelectorAll(".trainer-press").forEach(spark => spark.remove());
+        });
+        const picker = $("learn-picker");
+        let group;
+        LEARN.steps.forEach((s, i) => {
+            if (s.group) {
+                group = document.createElement("optgroup");
+                group.label = s.group;
+                picker.append(group);
+            }
+            group.append(new Option(cartridgeTitle(s), String(i)));
+        });
+        picker.onchange = () => this.showCartridge(Number(picker.value), true);
+        $("learn-prev").onclick = () => this.showCartridge(this.selected - 1, true);
+        $("learn-next").onclick = () => this.showCartridge(this.selected + 1, true);
+        $("learn-list").onclick = e => {
+            const button = e.target.closest("button[data-index]");
+            if (button) this.showCartridge(Number(button.dataset.index), true);
+        };
+        $("learn-start").onclick = () => {
+            const step = LEARN.steps[this.selected];
+            if (this.open(this.selected) || this.isDone(step.id)) this.start(step);
+            else this.showCartridge(this.nextPlayable(), true);
+        };
         $("lp-close").onclick = () => this.leave();
     }
 
@@ -24,6 +85,10 @@ export class Learn {
     count() { return LEARN.steps.filter((s) => this.isDone(s.id)).length; }
     // шаг открыт, когда пройден предыдущий
     open(i) { return i === 0 || this.isDone(LEARN.steps[i - 1].id); }
+    nextPlayable() {
+        const i = LEARN.steps.findIndex((s, k) => !this.isDone(s.id) && this.open(k));
+        return i < 0 ? LEARN.steps.length - 1 : i;
+    }
     rank() {
         let r = LEARN.ranks[0];
         for (const k of LEARN.ranks) if (k.after && this.isDone(k.after) && (!k.exam || this.p.data.exam)) r = k;
@@ -33,7 +98,7 @@ export class Learn {
     // плитка в меню: звание и сколько пройдено
     renderTile() {
         const n = this.count(), all = LEARN.steps.length;
-        $("tile-learn-sub").innerHTML = n ? `<em>${this.rank().name}</em>${n === all ? "готово ✓" : "продолжить →"}` : "Лонг, шорт, плечо, арбитраж";
+        $("tile-learn-sub").innerHTML = n ? `<em>${this.rank().name}</em>${n === all ? "готово ✓" : "продолжить →"}` : "Первый урок — что такое актив";
         const ring = $("tile-learn-ring");
         ring.style.setProperty("--p", `${(n / all) * 100}%`);
         ring.classList.toggle("full", n === all);
@@ -44,68 +109,179 @@ export class Learn {
     // раздел: звание, путь шагов и пометка про учебные цифры
     render() {
         const r = this.rank(), next = LEARN.ranks[LEARN.ranks.indexOf(r) + 1];
-        const nextText = !next ? "Высшее звание." : next.exam && this.isDone(next.after) ? `Дальше — «${next.name}»: пройди сюжет до финального экзамена в главе 3.` : `Дальше — «${next.name}»: пройди ${NAMES[next.after].replace(/^игра/, "игру")}.`;
-        $("learn-rank").innerHTML = `<p class="label">Твоё звание</p><b>${r.name}</b><span>${this.count()} из ${LEARN.steps.length} · ${nextText}</span>`;
-        const list = $("learn-list");
-        list.replaceChildren(...LEARN.steps.flatMap((s, i) => {
-            const done = this.isDone(s.id), open = this.open(i);
-            const b = document.createElement("button");
-            b.className = `card learn-step${s.kind === "game" ? " is-game" : ""}${done ? " is-done" : ""}${open ? "" : " card-off"}`;
-            b.setAttribute("aria-disabled", String(!open));
-            const game = s.kind === "game";
-            b.innerHTML = `<span class="ls-n">${done ? "✓" : game ? "▶" : i + 1}</span><div class="card-main">${game ? '<span class="ls-tag">Игра</span>' : ""}<h3>${game ? s.title.replace(/^Игра /, "") : s.title}</h3><p>${s.sub}</p></div>`
-                + `<span class="ls-r${done ? " got" : ""}">${open || done ? `+${fmt(s.reward)}<svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg>` : "🔒"}</span>`;
-            b.onclick = () => (open ? this.start(s) : (this.hub.toast(`Сначала пройди «${LEARN.steps[i - 1].title}»`), this.fx.haptic("warning")));
-            if (!s.group) return [b];
-            const head = document.createElement("p");
-            head.className = "label learn-group";
-            head.textContent = s.group;
-            return [head, b];
-        }));
+        $("learn-rank").textContent = r.name;
+        $("learn-count").textContent = `${this.count()} из ${LEARN.steps.length} пройдено`;
+        $("learn-next-rank").textContent = !next ? "Высшее звание." : next.exam && this.isDone(next.after)
+            ? `Для звания «${next.name}» заверши эфир с Павлом в третьей главе.`
+            : `Дальше — «${next.name}»: пройди ${NAMES[next.after].replace(/^игра/, "игру")}.`;
         $("learn-note").textContent = LEARN.note;
+        $("learn-meter").max = LEARN.steps.length;
+        $("learn-meter").value = this.count();
+        if (this.selected == null) this.selected = this.nextPlayable();
+        this.showCartridge(this.selected);
         if (!this.d.opened) { this.d.opened = Date.now(); this.p.save(); this.event("open"); }
+    }
+
+    showCartridge(index, animate = false) {
+        const steps = LEARN.steps, s = steps[index];
+        if (!s) return;
+        const direction = index >= this.selected ? 1 : -1;
+        this.selected = index;
+        if (animate) $("learn-receipt").hidden = true;
+        const chapter = CHAPTER_STARTS.filter(start => start <= index).length - 1;
+        const first = CHAPTER_STARTS[chapter], end = CHAPTER_STARTS[chapter + 1] ?? steps.length;
+        const done = this.isDone(s.id), available = done || this.open(index), game = s.kind === "game";
+        $("learn-kind").textContent = game ? "Практика · мини-игра" : "Урок · пример и вопрос";
+        $("learn-number").textContent = `${String(index + 1).padStart(2, "0")} / ${steps.length}`;
+        $("learn-title").textContent = cartridgeTitle(s);
+        $("learn-desc").textContent = s.sub;
+        $("learn-status").textContent = done ? "Пройдено ✓" : !available ? "Закрыто" : index === 0 ? "Начни здесь" : "Твой следующий шаг";
+        $("learn-reward").textContent = done ? "Награда получена" : `+${fmt(s.reward)} золота`;
+        const start = $("learn-start");
+        start.classList.toggle("is-return", !available);
+        start.textContent = !available ? "К моему шагу" : done ? "Повторить" : game ? "Начать игру" : "Начать урок";
+        const tip = $("learn-tip");
+        tip.hidden = available && (done || index !== 0);
+        tip.textContent = available ? "Прочитай пример и выбери ответ. Ошибёшься — попробуй ещё раз." : `Сначала пройди «${cartridgeTitle(steps[index - 1])}».`;
+        $("learn-prev").disabled = index === 0;
+        $("learn-next").disabled = index === steps.length - 1;
+        $("learn-picker").value = String(index);
+        $("learn-group").textContent = steps[first].group;
+        const list = $("learn-list");
+        if (list.dataset.group !== String(first)) {
+            list.dataset.group = first;
+            list.innerHTML = steps.slice(first, end).map((step, offset) =>
+                `<button type="button" data-index="${first + offset}"><i>${String(first + offset + 1).padStart(2, "0")}</i><b>${cartridgeTitle(step)}</b><small></small></button>`).join("");
+        }
+        for (const b of list.children) {
+            const i = Number(b.dataset.index);
+            b.setAttribute("aria-pressed", String(i === index));
+            b.dataset.locked = String(!this.open(i) && !this.isDone(steps[i].id));
+            b.setAttribute("aria-label", cartridgeTitle(steps[i]) + (b.dataset.locked === "true" ? ", закрыто" : ""));
+            b.querySelector("small").textContent = this.isDone(steps[i].id) ? "Пройдено ✓" : steps[i].kind === "game" ? "Игра" : "Урок";
+        }
+        drawCartridge($("learn-art"), s.id, true);
+        if (animate) {
+            this.fx.sound("swipe");
+            this.fx.haptic("light");
+            if (!reducedMotion.matches) {
+                this.screenEffect?.cancel();
+                this.screenEffect = $("learn-display").animate([{ opacity: .55, transform: `translateX(${direction * 16}px)` }, { opacity: 1, transform: "none" }], { duration: 280, easing: "ease-out" });
+                this.sweepEffect?.cancel();
+                this.sweepEffect = $("learn-sweep").animate([{ transform: "translateX(-120%) skewX(-20deg)" }, { transform: "translateX(460%) skewX(-20deg)" }], 360);
+            }
+        }
     }
 
     // урок или мини-игра поверх меню
     start(step) {
         this.game?.stop?.();
+        this.selected = LEARN.steps.indexOf(step);
         this.step = step;
+        this.exampleIndex = 0;
+        this.warned = 0;
+        $("learn-play").classList.toggle("reading-lesson", step.kind === "lesson");
+        $("learn-play").classList.toggle("playing-lever", step.game === "lever");
+        $("learn-play").classList.toggle("playing-arcade", step.kind === "game" && step.game !== "lever");
+        $("learn-receipt").hidden = true;
         this.t0 = Date.now();
         $("learn-play").hidden = false;
-        $("lp-label").textContent = step.title;
+        $("lp-label").textContent = cartridgeTitle(step);
+        $("lp-number").textContent = `${String(this.selected + 1).padStart(2, "0")} / ${LEARN.steps.length}`;
+        $("learn-play").querySelector(".lp").scrollTop = 0;
         $("lp-note").textContent = LEARN.note;
+        $("lp-note").parentElement.open = false;
         this.event(`start-${step.id}`);
         this.hub.game.audio.play("swipe");
         if (step.kind === "game") {
-            $("lp-dots").replaceChildren();
-            this.game = new GAMES[step.game]($("lp-body"), { done: () => this.finish(), mistake: () => this.mistake(), fx: this.fx, fps: () => this.hub.game.frameRate?.() || 60, low: this.hub.game.quality === "low" });
+            $("lp-stage").textContent = "Мини-игра";
+            this.game = new GAMES[step.game]($("lp-body"), { cartridge: step, onPage: () => { $("learn-play").querySelector(".lp").scrollTop = 0; }, done: () => this.finish(), mistake: () => this.mistake(), fx: this.fx, fps: () => this.hub.game.activeFrameRate(), low: this.hub.game.quality === "low" });
         } else this.screen(0);
     }
 
     // экран урока: текст с бытовым примером или вопрос (верный — первый в данных, на экране перемешаны)
     screen(i) {
         const s = this.step.screens[i], last = i === this.step.screens.length - 1, body = $("lp-body");
-        $("lp-dots").innerHTML = this.step.screens.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("");
         const card = document.createElement("div");
-        card.className = "lp-card";
+        card.className = "lp-card " + (s.q ? "lesson-question" : "lesson-explanation");
+        $("lp-stage").textContent = `${s.q ? "Вопрос" : "Пример"} · ${i + 1} из ${this.step.screens.length}`;
         if (!s.q) {
-            card.innerHTML = `<h2>${s.title}</h2><p>${s.text}</p>${s.ex ? `<div class="lp-ex"><span class="label">Пример из жизни</span>${s.ex}</div>` : ""}<button class="mg-cta">Понятно</button>`;
-            card.querySelector("button").onclick = () => { this.fx.sound("swipe"); this.fx.haptic("light"); if (last) this.finish(); else this.screen(i + 1); };
+            card.innerHTML = deckScreen(`
+                <h2>${s.title}</h2><p class="lesson-intro">${s.text}</p>
+                <section class="lesson-machine" aria-labelledby="lesson-prompt">
+                    <h3 class="lcd-meta" id="lesson-prompt">${s.prompt}</h3>
+                    <div class="lesson-output" aria-live="polite" aria-atomic="true">
+                        <div class="lesson-readout">${pixelArt}<div><span data-name></span><b></b></div></div>
+                        <p></p>
+                    </div>
+                </section>`) + `
+                <div class="deck-controls lesson-controls">
+                    <div class="deck-browse"><span>Листать примеры</span><div class="deck-arrows" role="group" aria-label="Выбор примера">
+                        ${s.choices.map((choice, j) => `<button type="button" data-choice="${j}" aria-label="${choice.label}" title="${choice.label}">${j === 0 ? "◀" : "▶"}</button>`).join("")}
+                    </div></div>
+                    <button type="button" class="deck-start lesson-next">${last ? "Завершить" : "К вопросу"}</button>
+                </div>`;
+            const output = card.querySelector(".lesson-output");
+            const choices = card.querySelectorAll("[data-choice]");
+            const select = index => {
+                this.exampleIndex = index;
+                const example = s.choices[index];
+                for (const [j, button] of choices.entries()) button.setAttribute("aria-pressed", String(j === index));
+                output.querySelector("[data-name]").textContent = example.label;
+                output.querySelector("b").textContent = example.value;
+                output.querySelector("p").textContent = example.detail;
+                drawCartridge(output.querySelector("canvas"), example.art, true);
+            };
+            select(this.exampleIndex);
+            for (const [j, button] of choices.entries()) button.onclick = () => {
+                if (this.exampleIndex === j) return;
+                select(j);
+                this.fx.sound("swipe");
+                this.fx.haptic("light");
+                if (!reducedMotion.matches) output.animate([{ transform: "translateY(3px)", opacity: .82 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "ease-out" });
+            };
+            card.querySelector(".lesson-next").onclick = () => { this.fx.sound("swipe"); this.fx.haptic("light"); if (last) this.finish(); else this.screen(i + 1); };
         } else {
-            card.innerHTML = `<p class="label">Проверь себя</p><h2>${s.q}</h2><div class="lp-answers">${shuffle(s.a).map((a) => `<button class="mg-btn wide" data-ok="${a === s.a[0]}">${a}</button>`).join("")}</div><div class="lp-fb" hidden></div>`;
+            card.innerHTML = deckScreen(`
+                <div class="lcd-meta">Ситуация</div><div class="lesson-case"><p>${s.situation}</p>${pixelArt}</div>
+                <h2>${s.q}</h2>`) + `
+                <p class="lesson-instruction">Выбери один ответ</p>
+                <div class="lp-answers">${shuffle(s.a).map((answer, j) => `<button type="button" class="lesson-answer" data-ok="${answer === s.a[0]}"><i aria-hidden="true">${"АБВ"[j]}</i><span>${answer}</span></button>`).join("")}</div>
+                <div class="lp-fb" role="status" hidden></div>
+                <div class="deck-controls lesson-return"><button type="button" class="lesson-back">◀ К примеру</button></div>`;
+            drawCartridge(card.querySelector("canvas"), s.art || this.step.id, true);
+            card.querySelector(".lesson-back").onclick = () => this.screen(i - 1);
             for (const b of card.querySelectorAll("[data-ok]")) b.onclick = () => {
                 const ok = b.dataset.ok === "true", fb = card.querySelector(".lp-fb");
                 b.classList.add(ok ? "ok" : "bad");
+                b.querySelector("i").textContent = ok ? "✓" : "×";
                 this.fx.sound(ok ? "coin" : "hit"); this.fx.haptic(ok ? "success" : "error");
                 if (!ok) this.mistake();
                 fb.hidden = false;
-                fb.innerHTML = `<p>${ok ? s.ok : s.err}</p><button class="mg-cta${ok ? "" : " ghost"}">${ok ? (last ? "Завершить" : "Дальше") : "Ещё раз"}</button>`;
-                fb.querySelector("button").onclick = () => (ok ? (last ? this.finish() : this.screen(i + 1)) : this.screen(i));
+                fb.dataset.result = ok ? "ok" : "retry";
+                let action = "Выбрать снова";
+                if (ok && !last) action = "Дальше";
+                if (ok && last) action = this.isDone(this.step.id) ? "К темам" : `Забрать ${fmt(this.step.reward)} золота`;
+                fb.innerHTML = `<b>${ok ? "Верно!" : "Попробуй ещё раз"}</b><p>${ok ? s.ok : s.err}</p><button class="deck-start">${action}</button>`;
+                fb.querySelector("button").onclick = () => {
+                    if (ok) { if (last) this.finish(); else this.screen(i + 1); }
+                    else {
+                        fb.hidden = true;
+                        for (const answer of card.querySelectorAll("[data-ok]")) answer.disabled = answer === b || answer.classList.contains("bad");
+                        card.querySelector("[data-ok]:enabled").focus();
+                    }
+                };
                 for (const x of card.querySelectorAll("[data-ok]")) x.disabled = true;
+                fb.querySelector("button").focus({ preventScroll: true });
+                fb.scrollIntoView({ block: "nearest" });
             };
         }
         body.replaceChildren(card);
         body.scrollTop = 0;
+        body.closest(".lp").scrollTop = 0;
+        const title = card.querySelector("h2");
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
     }
 
     // событие для аналитики: сервер хранит только первое время каждого, поэтому шлём каждое один раз
@@ -145,7 +321,13 @@ export class Learn {
             setTimeout(() => this.hub.toast(`Новое звание: ${after.name}`), 1400);
             this.event(`rank-${after.id}`);
         }
+        if (first) this.selected = null;
         this.close(true);
+        if (first && this.hub.current === "learn") {
+            const receipt = $("learn-receipt");
+            receipt.textContent = `✓ Пройдено: ${cartridgeTitle(s)} · +${fmt(s.reward)} золота`;
+            receipt.hidden = false;
+        }
     }
 
     // время в тренажёре — для аналитики и сводки менеджеру
@@ -172,7 +354,10 @@ export class Learn {
         $("learn-play").hidden = true;
         $("lp-body").replaceChildren();
         this.hub.render();
-        if (this.hub.current === "learn") this.render();
+        if (this.hub.current === "learn") {
+            this.render();
+            $("learn-start").focus({ preventScroll: true });
+        }
     }
 
     // «Урок за минуту» на экране после забега: следующий непройденный урок — коротко и кнопка «Пройти»;
@@ -192,7 +377,7 @@ export class Learn {
             };
         } else {
             const pool = LEARN.steps.filter((x) => x.kind === "lesson"), l = pool[Math.floor(Math.random() * pool.length)], q = l.screens.find((x) => x.q);
-            el.innerHTML = `<span class="label">Повторим за минуту · ${l.title}</span><b>${q.q}</b><div class="ol-a">${shuffle(q.a).map((a) => `<button class="btn-small" data-ok="${a === q.a[0]}">${a}</button>`).join("")}</div><p class="ol-fb" hidden></p>`;
+            el.innerHTML = `<span class="label">Повторим за минуту · ${l.title}</span><p>${q.situation}</p><b>${q.q}</b><div class="ol-a">${shuffle(q.a).map((a) => `<button class="btn-small" data-ok="${a === q.a[0]}">${a}</button>`).join("")}</div><p class="ol-fb" hidden></p>`;
             for (const b of el.querySelectorAll("[data-ok]")) b.onclick = () => {
                 const ok = b.dataset.ok === "true", fb = el.querySelector(".ol-fb");
                 this.fx.sound(ok ? "coin" : "hit"); this.fx.haptic(ok ? "success" : "error");

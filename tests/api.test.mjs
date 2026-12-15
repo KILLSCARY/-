@@ -172,11 +172,12 @@ test("эксклюзивный герой за 250 карт: покупка на
     const store = memoryStore(), d = init(13);
     await store.caseCardGrant("13", "seed0002", 200, "d", 99);
     assert.equal((await run(store, "cardbuy", { initData: d, item: "hero_dima" }, T0)).status, 402); // 200 < 250
-    await store.caseCardGrant("13", "seed0003", 100, "d", 99);
-    const buy = await run(store, "cardbuy", { initData: d, item: "hero_dima" }, T0);
-    assert.equal(buy.status, 200); assert.equal(buy.json.cards, 50);
+    await store.caseCardGrant("13", "seed0003", 350, "d", 99);
+    const buys = await Promise.all([1, 2].map(() => run(store, "cardbuy", { initData: d, item: "hero_dima" }, T0)));
+    assert.ok(buys.every(buy => buy.status === 200 && buy.json.cards === 300));
+    assert.deepEqual(buys.map(buy => buy.json.price).sort((a, b) => a - b), [0, 250]);
     const again = await run(store, "cardbuy", { initData: d, item: "hero_dima" }, T0);
-    assert.equal(again.json.owned, true); assert.equal(again.json.cards, 50); // повторно — бесплатно, не списано
+    assert.equal(again.json.owned, true); assert.equal(again.json.cards, 300); // повторно — бесплатно, не списано
     const r = (await run(store, "cardrun", { initData: d }, T0)).json;
     assert.deepEqual(r.perks, []); assert.deepEqual(r.heroes, ["dima"]); // герой не «расходуется» забегом
     assert.deepEqual((await run(store, "cards", { initData: d }, T0)).json.heroes, ["dima"]);

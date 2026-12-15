@@ -14,8 +14,8 @@ const base = process.env.GAME_URL || 'http://127.0.0.1:8001/';
         page.on('console', m => { if (m.type() === 'error' && /THREE\.|WebGL|Shader Error/.test(m.text())) errors.push(m.text()); });
         await page.route('https://telegram.org/**', route => route.abort());
         await page.addInitScript(() => {
-            localStorage.setItem('p2p_settings', JSON.stringify({ music: false, sfx: false, modeChosen: true, questions: false }));
-            localStorage.setItem('p2p_profile', JSON.stringify({ exam: true, anketa: { test: true } }));
+            localStorage.setItem('pmb_settings', JSON.stringify({ music: false, sfx: false, modeChosen: true, questions: false }));
+            localStorage.setItem('pmb_profile', JSON.stringify({ exam: true, anketa: { test: true } }));
         });
         await page.goto(new URL('?location=winter', base).href);
         await page.waitForFunction(() => window.game?.hub && !game.heroLoading && !document.querySelector('#boot'), { timeout: 90000 });
@@ -30,7 +30,7 @@ const base = process.env.GAME_URL || 'http://127.0.0.1:8001/';
         assert.equal(await page.evaluate(() => game.location), 'street');
         assert.equal(new URL(page.url()).searchParams.get('location'), null);
         await page.locator('[data-location="winter"]').click();
-        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('p2p_settings')).location), 'winter');
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pmb_settings')).location), 'winter');
         await page.evaluate(() => game.hub.tab('run'));
 
         // Start and pause a real run: the runner continues to advance through the winter scenery.

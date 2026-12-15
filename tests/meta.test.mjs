@@ -4,12 +4,25 @@ import { handle } from "../api/_lib/prize.mjs";
 import { notifyShifts, settleRace, changeMeta } from "../api/_lib/meta.mjs";
 import { memoryStore } from "../api/_lib/store.mjs";
 import { signInitData } from "../api/_lib/telegram.mjs";
-import { META, CASE_DROPS, emptyMeta, rollDrop, openCase, collectShift, upgradeShift, runReward, buyPromo, awardFriend, weekOf, weekEnd } from "../js/meta-rules.mjs";
+import { META, CASE_DROPS, emptyMeta, metaView, rollDrop, openCase, collectShift, shiftPayout, upgradeShift, runReward, buyPromo, awardFriend, weekOf, weekEnd } from "../js/meta-rules.mjs";
 
 const env = { BOT_TOKEN: "t" };
 const T0 = 1800000000000;
 const call = (store, action, body = {}, now = T0, rng) => handle(action, { ...body, initData: signInitData({ user: JSON.stringify({ id: 7, first_name: "A" }), auth_date: String(Math.floor(now / 1000)) }, "t"), action }, { store, env, now, rng });
 const low = () => 0.5;
+
+test("чек кейса показывает зачисленные слитки и учитывает дневной лимит", async () => {
+    const store = memoryStore();
+    const open = id => call(store, "caseopen", { caseId: "merchant", openId: id }, T0, () => 0.95);
+    for (let i = 1; i <= 5; i++) {
+        const { json } = await open("slitok" + i);
+        assert.equal(json.cardsN, 1);
+        assert.equal(json.cards, i);
+    }
+    assert.equal((await open("slitok5")).json.cards, 5);
+    const capped = await open("slitok6");
+    assert.deepEqual([capped.json.cardsN, capped.json.cards], [0, 5]);
+});
 
 test("шкала удачи: эпическое на 10-м, легендарное на 30-м открытии, даже при худшем везении", () => {
     const s = emptyMeta(), common = () => 0; // первый приз списка всегда — самый обычный
@@ -95,6 +108,38 @@ test("NSS за забег: прибавка при повторе, лимиты 
     assert.equal(s.nss, META.dayNss);
     assert.equal(run("e", 99999), 0);
     assert.equal(run("f", 99999, T0 + 864e5), 20);
+});
+
+test("два подтверждения одного уровня смены списывают только его цену", async () => {
+    const store = memoryStore();
+    await store.cardTestOnce("7", 250);
+    const purchases = await Promise.all([call(store, "shiftup", { level: 1 }), call(store, "shiftup", { level: 1 })]);
+    assert.deepEqual(purchases.map(r => r.status), [200, 200]);
+    assert.equal((await call(store, "meta")).json.shift.lvl, 1);
+    assert.equal(await store.cardBalance("7"), 200);
+    assert.equal((await call(store, "shiftup", { level: 1 })).json.cards, 200);
+    const second = await call(store, "shiftup", { level: 2 });
+    assert.equal(second.json.cards, 50);
+    assert.equal(second.json.meta.shift.lvl, 2);
+});
+
+test("копилка и выдача показывают одинаковые золото и NSS с учётом героя и остатка на день", () => {
+    const now = T0 + META.shift.minMs;
+    for (const [nikita, spent, expected] of [[false, 0, 0], [true, 0, 1], [true, 250, 0]]) {
+        const state = emptyMeta();
+        state.shift.at = T0;
+        state.earnDay = { d: new Date(now).toISOString().slice(0, 10), n: spent };
+        const quote = shiftPayout(metaView(state, now), now, nikita);
+        const paid = collectShift(state, now, nikita).result;
+        assert.equal(quote.usdt, 62);
+        assert.equal(quote.nss, expected);
+        assert.equal(quote.limited, spent === 250);
+        assert.deepEqual(paid, { started: false, usdt: quote.usdt, nss: quote.nss });
+    }
+    const state = emptyMeta();
+    state.shift.at = T0;
+    state.earnDay = { d: "2000-01-01", n: 250 };
+    assert.equal(shiftPayout(metaView(state, now), now, true).nss, 1);
 });
 
 test("промокод: цены 3000/6000/10000, 72 часа, один в неделю, повтор ничего не списывает", () => {

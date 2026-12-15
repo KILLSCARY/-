@@ -2,7 +2,7 @@
 // внутри тонкие белые дороги, между районами толстая трасса, вода, красные названия на чёрных плашках и подписи мест.
 // Открытые районы выбираются как локация забега, у Дубая — свои герои, остальные — «СКОРО».
 // Один SVG (векторно — чётко на любом экране); районы, подписи и тексты — MAP_DISTRICTS в config.js.
-import { MAP_DISTRICTS, CHARACTERS } from "./config.js";
+import { MAP_DISTRICTS, CHARACTERS, CHAPTERS, HERO_UNLOCKS } from "./config.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // детерминированный «шум» — одинаковая карта у всех и при каждом открытии
@@ -34,6 +34,11 @@ function blob(rand, [cx, cy], [rx, ry], n = 22) {
     return pts;
 }
 
+export function runDistrict(game) {
+    const location = game.runLocation();
+    return MAP_DISTRICTS.find(area => area.loc === location) || MAP_DISTRICTS[0];
+}
+
 export class CityMap {
     constructor(hub) {
         this.hub = hub;
@@ -43,11 +48,7 @@ export class CityMap {
     }
 
     current() {
-        return MAP_DISTRICTS.find((d) => d.loc === this.game.location)?.id || "street";
-    }
-
-    heroNames(ids) {
-        return ids.map((id) => CHARACTERS.find((c) => c.id === id)?.name || id).join(" и ");
+        return runDistrict(this.game).id;
     }
 
     // here — уже здесь, open — можно бежать, hero — только для своих героев, fixed — у героя своя локация, soon — строится
@@ -61,7 +62,7 @@ export class CityMap {
     }
 
     chip(d, st) {
-        return { here: "ВЫ ЗДЕСЬ", open: "ОТКРЫТ", soon: "СКОРО", hero: "ДИМА · САША", fixed: "НЕ ДЛЯ ГЕРОЯ" }[st];
+        return { here: "ВЫБРАН", open: "ОТКРЫТ", soon: "СКОРО", hero: "ДИМА · САША", fixed: "ДРУГОЙ ГЕРОЙ" }[st];
     }
 
     // плашка: чёрный прямоугольник с наклонным текстом (ширина — по длине надписи)
@@ -116,8 +117,8 @@ export class CityMap {
                     <path class="edge" d="${shape}"/>
                 </g>`);
             // подписи — поверх всего: места (белые), название района (красное), статус
-            for (const [x, y, t] of d.pois || []) labels.push(this.plate(x, y, t.toUpperCase(), "poi", 24));
-            labels.push(`<g class="label" data-label="${d.id}">${this.plate(cx, cy, d.name.toUpperCase(), "name", 32)}
+            const places = (d.pois || []).map(([x, y, t]) => this.plate(x, y, t.toUpperCase(), "poi", 24)).join("");
+            labels.push(`<g class="label" data-label="${d.id}">${places}${this.plate(cx, cy, d.name.toUpperCase(), "name", 32)}
                 <g class="status" transform="translate(${cx},${cy + 40})"><rect y="-17" height="30" rx="3"/><text y="5"></text></g></g>`);
         }
         // трасса: петля через все районы и поперечина через центр
@@ -130,10 +131,10 @@ export class CityMap {
                 <path class="water" d="M1000,0 L1000,330 C950,320 930,250 900,200 C870,150 880,90 850,40 C840,20 830,8 820,0 Z"/>
                 <path class="water" d="M0,0 L170,0 C150,40 110,60 70,70 C40,80 20,100 0,110 Z"/>
                 <g class="districts">${areas.join("")}</g>
-                <path class="highway" d="${smooth(loop, true, 0.2)}"/>
-                <path class="highway minor" d="${smooth(cross, false, 0.3)}"/>
+                <path class="highway" pointer-events="none" d="${smooth(loop, true, 0.2)}"/>
+                <path class="highway minor" pointer-events="none" d="${smooth(cross, false, 0.3)}"/>
                 <g class="labels">${labels.join("")}</g>
-                <g class="map-pin"><circle class="pulse" r="16"/><circle class="dot" r="7"/></g>
+                <g class="map-pin" pointer-events="none"><circle class="pulse" r="16"/><circle class="dot" r="7"/></g>
                 <rect width="1000" height="1000" fill="url(#map-vignette)" pointer-events="none"/>
             </svg>
             <div class="map-card card" id="map-card"></div>`;
@@ -151,13 +152,22 @@ export class CityMap {
     card(d) {
         const el = document.getElementById("map-card"), st = this.state(d);
         const hero = CHARACTERS.find((c) => c.id === this.game.heroId)?.name || "Герой";
-        const note = st === "soon" ? "Район строится — откроется в следующих обновлениях."
-            : st === "hero" ? `Открывается только у героев: ${this.heroNames(d.heroes)}.`
+        const chapter = this.game.story && CHAPTERS[this.game.story.chapter - 1];
+        const districtHero = d.heroes?.find(id => this.hub.p.owns(id)) || d.heroes?.[0];
+        const target = CHARACTERS.find(c => c.id === districtHero);
+        const storyGate = st === "hero" && !this.game.storyDone;
+        const sceneReady = chapter && this.hub.p.data.storyBoss === this.game.story.id;
+        const note = st === "soon" ? "Район строится."
+            : st === "hero" ? `${storyGate ? "После финала трёх глав здесь откроется забег на рекорд." : "Здесь можно бежать на рекорд."} Нужен Дима Мент или Саша Товарус. ${this.hub.p.owns(districtHero) ? `${target.name} уже в команде.` : `Каждый стоит ${HERO_UNLOCKS[districtHero].cards} слитков.`}`
                 : st === "fixed" ? `${hero} бегает только в своём районе. Чтобы бежать здесь — выбери другого героя.`
-                    : st === "here" ? "Здесь проходит твой забег." : "Открыт — можно бежать здесь.";
-        const action = st === "open" ? `<button class="btn btn-main" id="map-go">Бежать здесь</button>`
-            : st === "hero" || st === "fixed" ? `<button class="btn btn-ghost map-btn-line" id="map-heroes">К героям</button>`
-                : st === "here" ? `<button class="btn btn-main" id="map-run">Забег</button>` : "";
+                    : sceneReady ? `В главе «${chapter.name}» уже началась встреча. Продолжи с места выбора.`
+                    : chapter ? (st === "here" ? `Следующий забег главы «${chapter.name}» пройдёт здесь.` : `Здесь можно пройти главу «${chapter.name}».`)
+                        : st === "here" ? "Выбран для следующего забега." : "Этот район можно выбрать для следующего забега.";
+        const action = sceneReady && (st === "here" || st === "open") ? '<button class="btn btn-main" id="map-story">Продолжить сцену</button>'
+            : st === "open" ? `<button class="btn btn-main" id="map-go">Выбрать для забега</button>`
+            : st === "hero" ? `${storyGate ? '<button class="btn btn-main" id="map-story">Продолжить сюжет</button>' : ""}<button class="btn ${storyGate ? "btn-ghost map-btn-line" : "btn-main"}" id="map-heroes">${esc(target.name)} — к герою</button>`
+                : st === "fixed" ? `<button class="btn btn-ghost map-btn-line" id="map-heroes">К героям</button>`
+                : st === "here" ? `<button class="btn btn-main" id="map-run">К старту</button>` : "";
         el.dataset.state = st;
         el.innerHTML = `<div class="card-main"><div class="map-card-head"><h3>${esc(d.name)}</h3><span class="map-chip">${this.chip(d, st)}</span></div>
             <p class="map-text">${esc(d.text || "")}</p><p>${esc(note)}</p>${action}</div>`;
@@ -167,7 +177,11 @@ export class CityMap {
             this.hub.toast(`Локация: ${d.name}`);
             this.hub.render(); // и плитка «Карта» на главной, и сама карта
         });
-        el.querySelector("#map-heroes")?.addEventListener("click", () => this.hub.tab("heroes"));
-        el.querySelector("#map-run")?.addEventListener("click", () => this.hub.tab("run"));
+        el.querySelector("#map-story")?.addEventListener("click", () => this.hub.startFromMenu());
+        el.querySelector("#map-heroes")?.addEventListener("click", () => {
+            if (target) this.hub.openDistrictHero(target.id);
+            else this.hub.tab("heroes");
+        });
+        el.querySelector("#map-run")?.addEventListener("click", () => { this.hub.tab("run"); document.getElementById("btn-play").focus(); });
     }
 }

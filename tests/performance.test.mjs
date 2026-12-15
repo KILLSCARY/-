@@ -200,7 +200,7 @@ test('по умолчанию 60 FPS на телефоне и ПК; эконом
 
 test('экономия ограничивает и главное меню, и активную игру', () => {
     const frameBudget = gameMethod('frameBudget');
-    const g = { frameRate: () => 30, tier: { fps: [120, 40] }, hub: { current: 'run' } };
+    const g = { activeFrameRate: gameMethod('activeFrameRate'), frameRate: () => 30, tier: { fps: [120, 40] }, hub: { current: 'run' } };
     for (const state of ['menu', 'playing', 'fight', 'countdown']) {
         g.state = state;
         assert.equal(frameBudget.call(g), 1000 / 30);
@@ -248,7 +248,7 @@ test('одиночные просадки не снижают качество; 
 
 test('все активные сцены получают бюджет 120 FPS; ограничение нагрузки применяется отдельно', () => {
     const frameBudget = gameMethod('frameBudget');
-    const g = { frameRate: () => 120, chapterScene: {}, tier: { fps: [120, 40] } };
+    const g = { activeFrameRate: gameMethod('activeFrameRate'), frameRate: () => 120, chapterScene: {}, tier: { fps: [120, 40] } };
     for (const state of ['playing', 'fight', 'countdown', 'bossintro', 'storyintro']) {
         g.state = state;
         assert.equal(frameBudget.call(g), 1000 / 120);
@@ -322,4 +322,74 @@ test('фоновая IK-поза обновляется вместе с клип
     poses = animations = 0;
     World.prototype.updateNikitas.call(world, 1, 0);
     assert.equal(poses + animations, 0, 'скрытый двойник не обновляется');
+});
+
+test('пустой пул брызг отдыхает, подкат и приземление снова включают физику', async () => {
+    const THREE = await import('../js/vendor/three.module.js');
+    const { World } = await import('../js/world.js');
+    const world = Object.create(World.prototype);
+    const geometry = new THREE.BufferGeometry(), count = 80;
+    const positions = new THREE.Float32BufferAttribute(new Float32Array(count * 3).fill(-50), 3);
+    geometry.setAttribute('position', positions);
+    world.dropPoints = new THREE.Points(geometry);
+    world.dropPoints.visible = false;
+    world.nextDrop = 0;
+    let reads = 0;
+    world.drops = Array.from({ length: count }, () => ({
+        get visible() { reads++; return this.live; },
+        set visible(value) { this.live = value; },
+        position: new THREE.Vector3(), userData: { v: new THREE.Vector3() },
+    }));
+    for (let i = 0; i < 60; i++) world.updateDrops(1 / 60, .1);
+    assert.equal(reads, 0, 'пустой пул не перебирается');
+    assert.equal(positions.version, 0);
+    for (const spawn of [() => world.spray(0, 0), () => world.splash(0, 0, 14)]) {
+        const i = world.nextDrop;
+        spawn();
+        assert.equal(world.dropPoints.visible, true);
+        world.updateDrops(1 / 60, .1);
+        assert.ok(positions.getY(i) > 0);
+        for (let frame = 0; frame < 90; frame++) world.updateDrops(1 / 60, .1);
+        assert.equal(world.dropPoints.visible, false);
+        assert.equal(positions.getY(i), -50);
+        const previousReads = reads, version = positions.version;
+        for (let frame = 0; frame < 60; frame++) world.updateDrops(1 / 60, .1);
+        assert.equal(reads, previousReads);
+        assert.equal(positions.version, version);
+    }
+});
+
+test('ночные фонари: экономный режим обновляет пятно на дороге; конус включается с уровнем графики', async () => {
+    const THREE = await import('../js/vendor/three.module.js');
+    const { World } = await import('../js/world.js');
+    const w = Object.create(World.prototype);
+    w.mat = { pole: new THREE.MeshStandardMaterial(), sodium: new THREE.MeshBasicMaterial() };
+    let geometryCopies = 0;
+    const clone = THREE.BufferGeometry.prototype.clone;
+    try {
+        THREE.BufferGeometry.prototype.clone = function() { geometryCopies++; return clone.call(this); };
+        w.makeStreetLamp(-1);
+    } finally { THREE.BufferGeometry.prototype.clone = clone; }
+    assert.equal(geometryCopies, 3, 'только три детали общего материала требуют объединения');
+    const lamp = w.lampGlows[0];
+    assert.ok(lamp.children.every(m => !m.matrixAutoUpdate));
+    const instance = () => new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 1);
+    w.lampPools = instance();
+    w.lampCones = instance();
+    w.tier = { lights: 1, far: 64 };
+    for (let i = 0; i < 60; i++) {
+        lamp.position.set(2, 0, -55 + i);
+        w.updateLampGlow();
+    }
+    assert.equal(w.lampPools.instanceMatrix.version, 60);
+    assert.equal(w.lampCones.instanceMatrix.version, 0);
+    assert.equal(w.lampCones.count, 0);
+    w.tier.lights = 2;
+    w.updateLampGlow();
+    assert.equal(w.lampCones.count, 1);
+    assert.equal(w.lampCones.instanceMatrix.version, 1);
+    const matrix = new THREE.Matrix4();
+    w.lampCones.getMatrixAt(0, matrix);
+    assert.ok(Math.abs(matrix.elements[12] - (lamp.position.x + lamp.userData.glowX)) < 1e-6);
+    assert.equal(matrix.elements[14], lamp.position.z);
 });

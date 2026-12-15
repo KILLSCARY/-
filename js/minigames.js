@@ -3,44 +3,19 @@
 // Каждая игра: new Game(root, ctx) рисует себя в root; ctx.done() — пройдена, ctx.mistake() — ошибка в выборе,
 // ctx.fx — звук и вибрация. Для новичка: перед игрой экран «Как играть», по ходу — подсказки Гориллы о том, что
 // сейчас происходит с позицией, после — разбор с итогом.
+import { deckScreen, drawCartridge, pixelArt } from "./cartridge-art.js";
+import { FramePacer } from "./frame-timing.js";
 import { LEARN } from "./config.js";
-import { pnl, priceAt, pathAt, leverState, LEVER_LEVELS, arbResult, spreadOf, costsNet, scanOpen } from "./trade-math.mjs";
+import { pnl, priceAt, leverCrossing, leverState, LEVER_LEVELS, arbResult, spreadOf, costsNet, scanOpen } from "./trade-math.mjs";
 
 const fmt = (n) => Math.round(n).toLocaleString("ru-RU").replace(/\s/g, " ");
 const money = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs(n))} ₽`;
-const pct = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n * 100).toFixed(1).replace(".", ",")}%`;
 const tone = (n) => (n > 0 ? "up" : n < 0 ? "down" : "");
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const UP = "#35e39b", DOWN = "#ff6b6f", TEAL = "#6aebdf", GOLD = "#f2c94c";
 
-// Плавное число: каждый кадр приближается к цели, без скачков на дробях
-function countTo(el, to, format = money) {
-    const from = Number(el.dataset.v || 0), t0 = performance.now();
-    el.dataset.v = to;
-    const step = (now) => {
-        const k = Math.min(1, (now - t0) / 500), e = 1 - (1 - k) ** 3;
-        el.textContent = format(from + (to - from) * e);
-        if (k < 1 && el.dataset.v == to) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-}
-// Праздник прибыли: золотые искры из центра элемента; убыток — встряска
-function burst(el) {
-    const r = el.getBoundingClientRect(), box = document.createElement("div");
-    box.className = "mg-burst";
-    box.style.left = `${r.left + r.width / 2}px`; box.style.top = `${r.top + r.height / 2}px`;
-    for (let i = 0; i < 16; i++) {
-        const s = document.createElement("i"), a = (i / 16) * Math.PI * 2, d = 60 + Math.random() * 50;
-        s.style.setProperty("--x", `${Math.cos(a) * d}px`); s.style.setProperty("--y", `${Math.sin(a) * d}px`);
-        s.style.background = i % 3 ? GOLD : UP;
-        box.appendChild(s);
-    }
-    document.body.appendChild(box);
-    setTimeout(() => box.remove(), 900);
-}
-const shake = (el) => { el.classList.remove("mg-shake"); void el.offsetWidth; el.classList.add("mg-shake"); };
-const flash = (root, kind) => { const f = h(`<div class="mg-flash ${kind}"></div>`); root.appendChild(f); setTimeout(() => f.remove(), 700); };
 
 // Сделанный заранее «прошлый» кусок графика: цена до входа немного гуляет и приходит ровно в start
 function history(start, n = 24, seed = 1) {
@@ -62,15 +37,25 @@ class Chart {
     constructor(canvas, low = false) {
         this.c = canvas; this.x = canvas.getContext("2d"); this.low = low;
         this.W = canvas.clientWidth || 320; this.H = canvas.clientHeight || 200;
-        if (window.ResizeObserver) new ResizeObserver(([e]) => { this.W = e.contentRect.width || this.W; this.H = e.contentRect.height || this.H; }).observe(canvas);
+        if (window.ResizeObserver) {
+            this.observer = new ResizeObserver(([{ contentRect }]) => {
+                const { width, height } = contentRect;
+                if (!width || !height || (width === this.W && height === this.H)) return;
+                this.W = width; this.H = height;
+                if (this.view) this.draw(this.view);
+            });
+            this.observer.observe(canvas);
+        }
     }
-    draw({ lines, entry = null, marks = [], band = null, n = 0 }) {
+    draw(view) {
+        this.view = view;
+        const { lines, entry = null, marks = [], band = null, n = 0 } = view;
         const c = this.c, x = this.x, dpr = Math.min(2, window.devicePixelRatio || 1);
         const W = this.W, H = this.H;
         if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
         x.setTransform(dpr, 0, 0, dpr, 0, 0);
         x.clearRect(0, 0, W, H);
-        const hard = [...lines.flatMap((l) => l.pts), ...(entry ? [entry.price] : []), ...marks.map((m) => m.price)];
+        const hard = view.range ?? [...lines.flatMap((l) => l.pts), ...(entry ? [entry.price] : []), ...marks.map((m) => m.price)];
         let lo = Math.min(...hard), hi = Math.max(...hard);
         const pad = Math.max((hi - lo) * 0.16, lo * 0.003);
         lo -= pad; hi += pad;
@@ -127,7 +112,7 @@ class Chart {
             x.beginPath(); trace(pts); x.strokeStyle = l.color; x.lineWidth = 2.6; x.lineJoin = "round"; x.lineCap = "round"; x.stroke();
             x.restore();
             const lx = X(pts.length - 1), ly = Y(pts[pts.length - 1]), pulse = (performance.now() % 1200) / 1200;
-            x.fillStyle = `${l.color}${Math.round((1 - pulse) * 90).toString(16).padStart(2, "0")}`;
+            x.fillStyle = `${l.color}${Math.round((reducedMotion.matches ? 0 : 1 - pulse) * 90).toString(16).padStart(2, "0")}`;
             x.beginPath(); x.arc(lx, ly, 4 + pulse * 10, 0, Math.PI * 2); x.fill();
             x.fillStyle = l.color; x.beginPath(); x.arc(lx, ly, 4.5, 0, Math.PI * 2); x.fill();
             if (l.tag !== false) tags.push({ lx, ly, color: l.color, text: fmt(pts[pts.length - 1]) });
@@ -158,47 +143,100 @@ class Chart {
     }
 }
 
-// Общее у всех игр: кадровый цикл (график живой и между сделками — пульсирует точка), подсказка Гориллы,
-// экран «Как играть» и звуки с вибрацией
 class MiniGame {
     constructor(root, ctx) {
         this.root = root; this.ctx = ctx; this.fx = ctx.fx || { sound() {}, haptic() {} };
         this.timers = [];
-        this.last = 0;
-        // следующий кадр заказываем до отрисовки: ошибка в одном кадре не должна останавливать игру. Нет анимации
-        // (frame пуст) — цикл засыпает; частота — не выше выбранной в настройках игры (30/60/120)
-        this.loop = (now) => {
-            this.raf = 0;
-            if (this.off || !this._frame) return;
+        this.pacer = new FramePacer();
+        this.hiddenAt = document.hidden ? performance.now() : null;
+        this.pausedMs = 0;
+        this.loop = (timestamp) => {
+            this.raf = null;
+            if (this.off || !this._frame || this.hiddenAt !== null) return;
             this.raf = requestAnimationFrame(this.loop);
-            if (now - this.last < 1000 / (this.ctx.fps?.() || 60) - 2) return;
-            this.last = now;
-            this._frame(now);
+            if (this.pacer.ready(timestamp, 1000 / (this.ctx.fps?.() || 60))) this._frame(this.now(timestamp));
         };
+        this.visibility = () => {
+            if (document.hidden && this.hiddenAt === null) {
+                this.hiddenAt = performance.now();
+                this.schedule();
+            } else if (!document.hidden && this.hiddenAt !== null) {
+                this.pausedMs += performance.now() - this.hiddenAt;
+                this.hiddenAt = null;
+                this.schedule();
+            }
+        };
+        document.addEventListener("visibilitychange", this.visibility);
     }
-    get frame() { return this._frame; }
-    set frame(f) { this._frame = f; if (f && !this.raf && !this.off) this.raf = requestAnimationFrame(this.loop); }
+    now(timestamp = performance.now()) { return (this.hiddenAt ?? timestamp) - this.pausedMs; }
+    schedule() {
+        if (this.raf != null) cancelAnimationFrame(this.raf);
+        this.raf = null;
+        this.pacer.reset();
+        if (this._frame && !this.off && this.hiddenAt === null) this.raf = requestAnimationFrame(this.loop);
+    }
+    set frame(f) { this._frame = f; this.schedule(); }
+    makeChart(canvas) {
+        this.chart?.observer?.disconnect();
+        this.chart = new Chart(canvas, this.ctx.low);
+        return this.chart;
+    }
     // отложенный эффект: не сработает, если игра закрыта или элемент уже убран с экрана
     later(fn, ms, el) { this.timers.push(setTimeout(() => { if (!this.off && (!el || el.isConnected)) fn(); }, ms)); }
-    stop() { this.off = true; cancelAnimationFrame(this.raf); this.timers.forEach(clearTimeout); }
-    tap(sound = "swipe", kind = "light") { this.fx.sound(sound); this.fx.haptic(kind); }
-    coach(text, mood = "") {
-        const el = this.root.querySelector(".mg-coach");
-        if (!el || el.dataset.t === text) return;
-        el.dataset.t = text;
-        el.className = `mg-coach ${mood}`;
-        el.querySelector("p").textContent = text;
-        el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
-    }
-    intro({ title, steps, btn = "Понятно, играем" }, go) {
+    stop() {
+        this.off = true;
         this.frame = null;
-        this.root.replaceChildren(h(`<div class="mg mg-intro">
-            <p class="label">Как играть</p><h2>${title}</h2>
-            <ol class="mg-how">${steps.map(([ico, text], i) => `<li style="--i:${i}"><span>${ico}</span><p>${text}</p></li>`).join("")}</ol>
-            <button class="mg-cta">${btn}</button></div>`));
+        document.removeEventListener("visibilitychange", this.visibility);
+        this.chart?.observer?.disconnect();
+        this.timers.forEach(clearTimeout);
+    }
+    show(el) {
+        this.root.replaceChildren(el);
+        this.ctx.onPage?.();
+    }
+    tap(sound = "swipe", kind = "light") { this.fx.sound(sound); this.fx.haptic(kind); }
+    tradeFeedback(value) {
+        if (value > 0) this.tap("coin", "success");
+        if (value < 0) this.tap("hit", "error");
+    }
+    intro({ title, steps, brief, btn = "Понятно, играем" }, go) {
+        this.frame = null;
+        const rules = `<ol class="mg-how">${steps.map(([ico, text], i) => `<li style="--i:${i}"><span>${ico}</span><p>${text}</p></li>`).join("")}</ol>`;
+        this.show(h(`<div class="mg mg-intro${brief ? " game-panel" : ""}">
+            ${deckScreen(`<div class="lcd-meta">Как играть</div>
+                <div class="mg-cover"><h2>${this.ctx.cartridge?.sub ?? title}</h2>${this.ctx.cartridge ? pixelArt : ""}</div>
+                ${brief ? `<p class="panel-note">${brief}</p>` : ""}`)}
+            ${brief ? "" : rules}<button class="mg-cta">${btn}</button>
+            ${brief ? `<details class="lever-history"><summary>Правила игры</summary>${rules}</details>` : ""}</div>`));
+        if (this.ctx.cartridge) drawCartridge(this.root.querySelector(".cartridge-pixels"), this.ctx.cartridge.id, true);
         this.root.querySelector(".mg-cta").onclick = () => { this.tap("go", "medium"); go(); };
     }
-    dots(i, n) { return `<span class="mg-dots">${Array.from({ length: n }, (_, k) => `<i class="${k < i ? "done" : k === i ? "on" : ""}"></i>`).join("")}</span>`; }
+    question(f, extra = "") {
+        this.show(h(`<div class="mg game-panel panel-quiz">
+            ${deckScreen(`<h2>${f.q}</h2>`)}
+            <div class="mg-answers">${shuffle(f.a).map(a => `<button class="mg-btn wide" data-ok="${a === f.a[0]}">${a}</button>`).join("")}</div>
+            <button class="mg-cta" data-continue disabled>Выбери ответ</button>
+            <p class="panel-note" role="status"></p>${extra}
+        </div>`));
+        const buttons = [...this.root.querySelectorAll("[data-ok]")], action = this.root.querySelector("[data-continue]");
+        const note = this.root.querySelector(".panel-note");
+        for (const b of buttons) b.onclick = () => {
+            const ok = b.dataset.ok === "true";
+            if (!ok) this.ctx.mistake();
+            this.tap(ok ? "coin" : "hit", ok ? "success" : "error");
+            for (const choice of buttons) choice.disabled = true;
+            b.classList.add(ok ? "ok" : "bad");
+            note.textContent = ok ? f.ok : f.err;
+            action.textContent = ok ? "Завершить" : "Ещё попытка";
+            action.disabled = false;
+            action.onclick = () => {
+                if (ok) { this.tap("chest", "success"); this.ctx.done(); return; }
+                this.tap();
+                for (const choice of buttons) { choice.disabled = false; choice.classList.remove("bad"); }
+                action.disabled = true; action.textContent = "Выбери ответ"; note.textContent = "";
+            };
+        };
+    }
 }
 const svg = (d, c = "") => `<svg viewBox="0 0 24 24" class="${c}" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -217,14 +255,15 @@ const ICON = {
     search: svg('<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
     pinch: svg('<path d="M4 12h6M14 12h6M8 8l-4 4 4 4M16 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>', "up"),
 };
-const COACH = `<div class="mg-coach"><span class="mg-ava" aria-hidden="true"></span><p></p></div>`;
 
 // ---- «Лонг и шорт»: три сделки по 100 000 учебных ₽. Направление выбирает игрок — исход он не знает заранее ----
 class LongShort extends MiniGame {
     constructor(root, ctx) {
         super(root, ctx);
         this.cfg = LEARN.longshort; this.i = 0; this.results = [];
-        this.intro({ title: "Лонг и шорт", steps: [
+        const swing = Math.max(...this.cfg.rounds.flatMap(r => r.path.map(([, change]) => Math.abs(change)))) + this.cfg.wobble;
+        this.range = [this.cfg.start * (1 - swing), this.cfg.start * (1 + swing)];
+        this.intro({ title: "Лонг и шорт", brief: "Выбери рост или падение цены золота. Закрой сделку кнопкой или дождись конца раунда.", steps: [
             [ICON.chart, "Перед тобой график золота. У тебя 100 000 учебных рублей."],
             [ICON.up, "<b class=\"up\">BUY — лонг</b>: плюс, если цена <b class=\"up\">вырастет</b>, минус — если упадёт."],
             [ICON.down, "<b class=\"down\">SELL — шорт</b>: плюс, если цена <b class=\"down\">упадёт</b>, минус — если вырастет."],
@@ -232,96 +271,87 @@ class LongShort extends MiniGame {
         ] }, () => this.round());
     }
     round() {
-        const cfg = this.cfg, r = cfg.rounds[this.i];
+        const cfg = this.cfg;
         this.pts = history(cfg.start, 24, this.i + 1);
         this.from = this.pts.length - 1;
-        this.dir = 0; this.t = 0;
-        this.root.replaceChildren(h(`<div class="mg">
-            <div class="mg-top">${this.dots(this.i, cfg.rounds.length)}<span>Сделка ${this.i + 1} из ${cfg.rounds.length}</span></div>
-            <div class="mg-quote"><span>Золото</span><b data-price>${fmt(cfg.start)} ₽</b><em data-chg></em></div>
-            <canvas class="mg-chart"></canvas>
-            ${COACH}
-            <div class="mg-row" data-pick>
-                <button class="mg-trade buy"><b>▲ BUY</b><span>лонг · жду роста</span></button>
-                <button class="mg-trade sell"><b>▼ SELL</b><span>шорт · жду падения</span></button>
+        this.dir = 0;
+        this.price = cfg.start;
+        this.show(h(`<div class="mg game-panel trade-panel">
+            ${deckScreen(`<div class="panel-heading"><span>Золото · сделка ${this.i + 1} из ${cfg.rounds.length}</span><b data-price>${fmt(cfg.start)} ₽</b></div>
+            <canvas class="mg-chart" role="img" aria-label="Цена золота"></canvas>
+            <div class="mg-timer"><i data-timer></i></div>
+            <div class="panel-value"><span data-side>Результат сделки</span><b data-pl>0 ₽</b></div>`)}
+            <div class="panel-actions trade-actions">
+                <button class="mg-trade buy"><b>▲ Лонг</b><span>жду роста</span></button>
+                <button class="mg-trade sell"><b>▼ Шорт</b><span>жду падения</span></button>
+                <button class="mg-cta" data-close hidden>Закрыть сделку</button>
+                <button class="mg-cta" data-next hidden>${this.i + 1 === cfg.rounds.length ? "К итогам" : "Следующая сделка"}</button>
             </div>
-            <div class="mg-live" data-live hidden>
-                <div class="mg-pl"><span data-side></span><b data-pl>0 ₽</b></div>
-                <div class="mg-timer"><i data-timer></i></div>
-                <button class="mg-cta ghost" data-close>Закрыть сделку</button>
-            </div>
+            <p class="panel-note" role="status">На сделку ${fmt(cfg.sum)} ₽. Выбери, вырастет цена золота или упадёт.</p>
         </div>`));
-        this.chart = new Chart(this.root.querySelector("canvas"), this.ctx.low);
-        this.coach(this.i ? "Новая сделка. Куда пойдёт цена — вверх или вниз?" : "Как думаешь, золото подорожает или подешевеет? Выбери кнопку.");
-        const [buy, sell] = this.root.querySelectorAll(".mg-trade");
-        buy.onclick = () => this.open(1);
-        sell.onclick = () => this.open(-1);
-        this.frame = () => this.chart.draw(this.view());
+        const q = s => this.root.querySelector(s);
+        this.quote = q("[data-price]"); this.profit = q("[data-pl]"); this.timer = q("[data-timer]");
+        this.makeChart(q("canvas"));
+        this.chart.draw(this.view());
+        q(".buy").onclick = () => this.open(1);
+        q(".sell").onclick = () => this.open(-1);
+        q("[data-close]").onclick = () => { this.tap(); this.finish(true); };
+        q("[data-next]").onclick = () => {
+            this.tap();
+            if (++this.i === cfg.rounds.length) this.summary(); else this.round();
+        };
     }
     view() {
-        const dir = this.dir;
-        return { lines: [{ pts: this.pts, color: TEAL, fill: true }], n: this.from + 1 + 60,
-            entry: dir ? { price: this.cfg.start, from: this.from, dir, label: dir > 0 ? "Лонг ▲" : "Шорт ▼" } : null };
+        return { lines: [{ pts: this.pts, color: TEAL, fill: true }], n: this.from + 1 + 60, range: this.range,
+            entry: this.dir ? { price: this.cfg.start, from: this.from, dir: this.dir, label: "Вход" } : null };
     }
     open(dir) {
-        const cfg = this.cfg, r = cfg.rounds[this.i], q = (s) => this.root.querySelector(s);
+        const cfg = this.cfg, r = cfg.rounds[this.i], q = s => this.root.querySelector(s);
         this.tap("go", "medium");
         this.dir = dir;
-        this.price = cfg.start;
-        q("[data-pick]").hidden = true;
-        q("[data-live]").hidden = false;
-        q("[data-side]").textContent = dir > 0 ? `Лонг на ${fmt(cfg.sum)} ₽` : `Шорт на ${fmt(cfg.sum)} ₽`;
-        const t0 = performance.now();
-        let last = 0;
-        this.frame = (now) => {
+        q(".buy").hidden = q(".sell").hidden = true;
+        q("[data-close]").hidden = false;
+        q("[data-side]").textContent = dir > 0 ? "Лонг · результат" : "Шорт · результат";
+        q(".panel-note").textContent = `Вход по ${fmt(cfg.start)} ₽. ${dir > 0 ? "Чем выше цена выхода, тем больше заработаешь." : "Чем ниже цена выхода, тем больше заработаешь."} Закрой сам или дождись таймера.`;
+        const t0 = this.now();
+        this.frame = now => {
             const t = Math.min(1, (now - t0) / (cfg.time * 1000));
             this.price = priceAt(r.path, cfg.start, t, cfg.wobble, true);
-            if (t - last >= 1 / 60 || t === 1) { this.pts.push(this.price); last = t; }
-            const pl = pnl(dir, cfg.sum, cfg.start, this.price), ch = this.price / cfg.start - 1;
-            q("[data-price]").textContent = `${fmt(this.price)} ₽`;
-            q("[data-chg]").textContent = pct(ch);
-            q("[data-chg]").className = tone(ch);
-            const el = q("[data-pl]");
-            el.textContent = money(pl);
-            el.className = tone(pl);
-            q("[data-timer]").style.width = `${(1 - t) * 100}%`;
-            const above = this.price > cfg.start;
-            if (Math.abs(ch) > 0.001) this.coach(dir > 0
-                ? (above ? "Цена выше твоего входа — лонг в плюсе." : "Цена ниже входа — лонг в минусе. Можно закрыть и ограничить убыток.")
-                : (above ? "Цена выше входа — шорт в минусе: он зарабатывает только на падении." : "Цена ниже входа — шорт в плюсе."), above === dir > 0 ? "good" : "bad");
-            this.chart.draw(this.view());
+            // Равные отрезки времени занимают одинаковую ширину при любой частоте кадров.
+            const sample = Math.floor(t * 60);
+            for (let i = this.pts.length - this.from; i <= sample; i++) this.pts.push(priceAt(r.path, cfg.start, i / 60, cfg.wobble, true));
+            const view = this.view();
+            if (t * 60 > sample) view.lines[0].pts = [...this.pts, this.price];
+            const pl = pnl(dir, cfg.sum, cfg.start, this.price);
+            this.quote.textContent = `${fmt(this.price)} ₽`;
+            this.profit.textContent = money(pl); this.profit.className = tone(pl);
+            this.timer.style.width = `${(1 - t) * 100}%`;
+            this.chart.draw(view);
             if (t === 1) this.finish(false);
         };
-        q("[data-close]").onclick = () => { this.tap(); this.finish(true); };
     }
     finish(early) {
-        const cfg = this.cfg, r = cfg.rounds[this.i], dir = this.dir, price = this.price ?? cfg.start;
-        const pl = pnl(dir, cfg.sum, cfg.start, price);
+        this.frame = null;
+        const cfg = this.cfg, dir = this.dir, pl = pnl(dir, cfg.sum, cfg.start, this.price);
         this.results.push(pl);
-        this.frame = () => this.chart.draw(this.view());
-        const last = this.i === cfg.rounds.length - 1, live = this.root.querySelector("[data-live]");
-        live.replaceWith(h(`<div class="mg-result ${tone(pl)}">
-            <p class="label">${early ? "Ты закрыл сделку" : "Сделка закрыта"}</p>
-            <b class="mg-big" data-big>0 ₽</b>
-            <p>${r.after}</p>
-            <button class="mg-cta">${last ? "Итоги" : "Следующая сделка →"}</button></div>`));
-        const big = this.root.querySelector("[data-big]");
-        countTo(big, pl);
-        if (pl > 0) { this.fx.sound("coin"); this.fx.haptic("success"); this.later(() => burst(big), 250, big); }
-        else { this.fx.sound("hit"); this.fx.haptic("error"); shake(this.root.querySelector(".mg-result")); }
-        this.coach(pl > 0 ? "Сделка в плюсе. Но заранее этого не знал никто — даже я." : "Минус — это нормально на учёбе. Главное — понять, почему.", pl > 0 ? "good" : "bad");
-        this.root.querySelector(".mg-result .mg-cta").onclick = () => { this.tap(); if (last) this.summary(); else { this.i++; this.round(); } };
+        const units = cfg.sum / cfg.start, difference = Math.abs(this.price - cfg.start);
+        const move = this.price > cfg.start ? "подорожала" : "подешевела";
+        const why = difference ? `Единица золота ${move} на ${fmt(difference)} ₽. ${dir > 0 ? "В лонге" : "В шорте"} это ${pl > 0 ? "прибыль" : "убыток"}: ${fmt(units)} × ${fmt(difference)} = ${fmt(Math.abs(pl))} ₽.`
+            : "Цена выхода равна цене входа. Результат — 0 ₽.";
+        this.root.querySelector(".panel-note").textContent = `${early ? "Ты закрыл сделку" : "Время вышло"}. Вход ${fmt(cfg.start)} ₽, выход ${fmt(this.price)} ₽. ${why}`;
+        this.root.querySelector("[data-close]").hidden = true;
+        this.root.querySelector("[data-next]").hidden = false;
+        const perUnit = dir * (this.price - cfg.start);
+        this.root.querySelector("[data-side]").textContent = `${fmt(units)} ед. × ${money(perUnit)}`;
+        this.tradeFeedback(pl);
     }
     summary() {
         const total = this.results.reduce((a, b) => a + b, 0);
-        this.frame = null;
-        this.root.replaceChildren(h(`<div class="mg">
-            <h2 class="mg-h">Итоги трёх сделок</h2>
-            <div class="mg-bars">${this.results.map((v, i) => `<p style="--i:${i}"><span>Сделка ${i + 1}</span><i class="${tone(v)}" style="--w:${Math.min(100, Math.abs(v) / 40)}%"></i><b class="${tone(v)}">${money(v)}</b></p>`).join("")}</div>
-            <div class="mg-result ${tone(total)}"><p class="label">Всего</p><b class="mg-big" data-big>0 ₽</b></div>
-            <div class="mg-lesson"><b>Что запомнить</b><p>Лонг зарабатывает на росте, шорт — на падении. Куда пойдёт цена, заранее не знает никто: поэтому заранее считают, сколько готовы потерять.</p></div>
-            <button class="mg-cta">Завершить</button></div>`));
-        countTo(this.root.querySelector("[data-big]"), total);
+        this.show(h(`<div class="mg game-panel">
+            ${deckScreen(`<h2>Три сделки вместе</h2><div class="arb-ledger">${this.results.map((v,i) => `<p><span>Сделка ${i + 1}</span><b class="${tone(v)}">${money(v)}</b></p>`).join("")}</div>
+            <div class="panel-value"><span>Общий итог</span><b class="${tone(total)}">${money(total)}</b></div>`)}
+            <button class="mg-cta">Завершить</button>
+            <p class="panel-note">Итог — сумма трёх результатов. Прибыль прибавляется к счёту, убыток вычитается.</p></div>`));
         this.root.querySelector(".mg-cta").onclick = () => { this.tap("chest", "success"); this.ctx.done(); };
     }
 }
@@ -331,14 +361,14 @@ class LongShort extends MiniGame {
 class Lever extends MiniGame {
     constructor(root, ctx) {
         super(root, ctx);
-        this.cfg = LEARN.lever; this.tried = new Map(); this.lev = 5;
+        this.cfg = LEARN.lever; this.tried = new Map(); this.lev = 5; this.samples = 90;
         const call = LEVER_LEVELS.call * 100, stop = LEVER_LEVELS.stop * 100;
         this.intro({ title: "Кредитное плечо", steps: [
             [ICON.wallet, `У тебя ${fmt(this.cfg.capital)} учебных рублей — это залог.`],
             [ICON.times, "Плечо умножает сделку: ×10 — сделка на 100 000 ₽. <b class=\"up\">Прибыль</b> и <b class=\"down\">убыток</b> тоже ×10."],
             [ICON.warn, `Потерял ${call}% залога — <b class="warn">маржин-колл</b>: брокер просит довнести деньги.`],
             [ICON.stop, `Потерял ${stop}% — <b class="down">ликвидация</b>: брокер сам закрывает сделку.`],
-        ], btn: "Попробовать" }, () => this.pick());
+        ], btn: "Попробовать" }, () => this.build());
     }
     levels(lev) { // где по цене сработают маржин-колл и ликвидация для этого плеча
         const s = this.cfg.start;
@@ -348,111 +378,155 @@ class Lever extends MiniGame {
         const l = this.levels(lev);
         return [{ price: l.call, color: GOLD, label: "маржин-колл" }, { price: l.stop, color: DOWN, label: "ликвидация" }];
     }
-    pick() {
+    build() {
         const cfg = this.cfg;
-        this.pts = history(cfg.start, 24, 4);
-        this.from = this.pts.length - 1;
-        this.root.replaceChildren(h(`<div class="mg">
-            <div class="mg-top"><span>Свои деньги: ${fmt(cfg.capital)} ₽ · лонг на золото</span></div>
-            <p class="label">Выбери плечо</p>
-            <div class="mg-chips">${cfg.levs.map((l) => `<button data-l="${l}" class="${l === this.lev ? "on" : ""}${this.tried.has(l) ? " tried" : ""}">×${l}</button>`).join("")}</div>
-            <p class="mg-explain" data-ex></p>
-            <div class="mg-chart-wrap"><canvas class="mg-chart"></canvas></div>
-            <div class="mg-pl"><span data-side>Сделка ещё не открыта</span><b data-pl class="idle">—</b></div>
-            <div class="mg-meter"><span data-eq>Залог ${fmt(cfg.capital)} ₽ · 100%</span><div class="mg-meter-bar"><i data-bar></i><s style="left:${(1 - LEVER_LEVELS.call) * 100}%"></s><s class="stop" style="left:${(1 - LEVER_LEVELS.stop) * 100}%"></s></div>
-                <div class="mg-meter-marks"><em class="stop" style="left:${(1 - LEVER_LEVELS.stop) * 100}%">ликвидация</em><em style="left:${(1 - LEVER_LEVELS.call) * 100}%">маржин-колл</em></div></div>
-            ${COACH}
-            <button class="mg-cta" data-go>Открыть лонг</button>
-            <div class="mg-bars" data-table></div>
+        this.past = history(cfg.start, 18, 4);
+        this.range = cfg.path.map(([, ret]) => Math.round(cfg.start * (1 + ret)));
+        this.show(h(`<div class="mg lever">
+            <div class="lever-caption"><strong>Выбери плечо</strong><span>Залог <b>${fmt(cfg.capital)} ₽</b></span></div>
+            <div class="mg-chips" role="group" aria-label="Плечо сделки">${cfg.levs.map(l => `<button data-l="${l}">×${l}</button>`).join("")}</div>
+            ${deckScreen(`<p class="lever-position"><span data-market></span><strong data-position></strong></p>
+                <div class="mg-chart-wrap"><canvas class="mg-chart" role="img" aria-label="Цена золота в учебных рублях"></canvas></div>
+                <div class="lever-readouts"><div><span>Результат сделки</span><b data-pl></b></div><div><span>Твои деньги</span><b data-eq></b></div></div>`)}
+            <div class="lever-actions"><button class="mg-cta" data-go>Открыть лонг</button><button class="mg-cta ghost" data-end disabled aria-describedby="lever-goal">Завершить</button></div>
+            <div class="lever-note" role="status"><b data-title></b><p data-ex></p></div>
+            <p class="lever-goal" id="lever-goal" data-goal></p>
+            <details class="lever-history" hidden><summary>Сравнить попытки</summary><div class="mg-bars" data-table></div></details>
         </div>`));
-        const q = (s) => this.root.querySelector(s);
-        const explain = () => {
-            const l = this.lev, one = cfg.capital * l * 0.01;
-            q("[data-ex]").innerHTML = `Сделка на <b>${fmt(cfg.capital * l)} ₽</b>. Цена сдвинулась на 1% — у тебя <b>±${fmt(one)} ₽</b>, это ${l}% твоих денег.`;
-        };
-        for (const b of this.root.querySelectorAll("[data-l]")) b.onclick = () => {
+        const q = s => this.root.querySelector(s);
+        this.chips = [...this.root.querySelectorAll("[data-l]")];
+        this.market = q("[data-market]");
+        this.position = q("[data-position]");
+        this.result = q("[data-pl]");
+        this.equity = q("[data-eq]");
+        this.title = q("[data-title]");
+        this.detail = q("[data-ex]");
+        this.action = q("[data-go]");
+        this.finish = q("[data-end]");
+        this.goal = q("[data-goal]");
+        this.makeChart(q("canvas"));
+        for (const chip of this.chips) chip.onclick = () => {
             this.tap();
-            this.lev = Number(b.dataset.l);
-            for (const x of this.root.querySelectorAll("[data-l]")) x.classList.toggle("on", x === b);
-            explain();
+            this.pick(Number(chip.dataset.l));
         };
-        explain();
-        this.chart = new Chart(q("canvas"), this.ctx.low);
-        this.coach(this.tried.size ? "Тот же путь цены — другое плечо. Сравни итог." : "Начни со среднего плеча. Пунктиры на графике — где сработает маржин-колл и ликвидация.");
-        this.frame = () => this.chart.draw({ lines: [{ pts: this.pts, color: TEAL, fill: true }], n: this.from + 1 + 60, marks: this.marks(this.lev),
-            entry: this.running ? { price: cfg.start, from: this.from, dir: 1, label: `Лонг ×${this.lev}` } : null });
-        q("[data-go]").onclick = () => this.run();
-        this.table();
+        this.action.onclick = () => {
+            if (this.running) return;
+            if (this.action.hasAttribute("data-again")) {
+                this.tap();
+                this.pick(this.lev);
+                this.chips.find(chip => chip.getAttribute("aria-pressed") === "true")?.focus({ preventScroll: true });
+            } else this.run();
+        };
+        this.finish.onclick = () => { this.tap("chest", "success"); this.ctx.done(); };
+        this.pick(this.lev);
     }
-    table() {
-        const rows = [...this.tried].sort((a, b) => a[0] - b[0]);
-        const max = Math.max(1, ...rows.map(([, r]) => Math.abs(r.pl)));
-        this.root.querySelector("[data-table]").innerHTML = rows.length ? `<p class="label">Твои попытки</p>${rows.map(([l, r], i) =>
-            `<p style="--i:${i}"><span>×${l}</span><i class="${tone(r.pl)}" style="--w:${(Math.abs(r.pl) / max) * 100}%"></i><b class="${tone(r.pl)}">${money(r.pl)}</b><em>${r.stopped ? "ликвидация" : r.called ? "был маржин-колл" : "без происшествий"}</em></p>`).join("")}` : "";
+    note(title, detail) {
+        this.title.textContent = title;
+        this.detail.textContent = detail;
+    }
+    pick(lev) {
+        this.lev = lev;
+        this.running = false;
+        const cfg = this.cfg, size = cfg.capital * lev;
+        this.market.textContent = "Покупка золота";
+        this.position.textContent = `${fmt(size)} ₽`;
+        this.action.removeAttribute("data-again");
+        this.action.classList.remove("ghost");
+        this.finish.classList.add("ghost");
+        this.action.textContent = "Открыть лонг";
+        for (const chip of this.chips) {
+            const l = Number(chip.dataset.l);
+            chip.classList.toggle("on", l === lev);
+            chip.classList.toggle("tried", this.tried.has(l));
+            chip.setAttribute("aria-pressed", String(l === lev));
+            chip.disabled = false;
+        }
+        this.note(`${fmt(cfg.capital)} ₽ × ${lev} = ${fmt(size)} ₽`, `Ты покупаешь в расчёте на рост. Если золото подешевеет на 1%, ты потеряешь ${fmt(size * 0.01)} ₽.`);
+        this.readout(0, cfg.capital);
+        const floor = Math.min(...this.range);
+        this.levelMarks = this.marks(lev).filter(mark => mark.price >= floor);
+        this.draw(this.past, false);
+        this.finish.disabled = !this.progress();
+    }
+    progress() {
+        const need = this.cfg.need, count = this.tried.size;
+        const big = [...this.tried.keys()].some(l => l >= 10);
+        this.goal.textContent = count >= need && big ? "Можно завершить игру или сравнить ещё одну сделку."
+            : `Испытано ${count} из ${need}. ${count >= need ? "Осталось попробовать ×10 или ×20." : "Сравни три разных плеча, одно из них — ×10 или ×20."}`;
+        return count >= need && big;
+    }
+    readout(pl, equity) {
+        this.result.textContent = money(pl);
+        this.result.className = tone(pl);
+        this.equity.textContent = `${fmt(equity)} ₽`;
+    }
+    draw(pts, live, stopped = false) {
+        this.chart.draw({ lines: [{ pts, color: stopped ? DOWN : TEAL, fill: true }],
+            range: this.range, n: this.past.length + this.samples, marks: this.levelMarks,
+            entry: live ? { price: this.cfg.start, from: this.past.length - 1, dir: 1, label: "Вход" } : null });
     }
     run() {
-        const cfg = this.cfg, lev = this.lev, q = (s) => this.root.querySelector(s);
         this.tap("go", "medium");
+        const cfg = this.cfg, lev = this.lev;
+        const callAt = leverCrossing(cfg.path, LEVER_LEVELS.call / lev);
+        const stopAt = leverCrossing(cfg.path, LEVER_LEVELS.stop / lev);
+        const t0 = this.now(), points = this.past.slice();
+        let sampled = 0, called = false;
         this.running = true;
-        q("[data-go]").hidden = true;
-        for (const b of this.root.querySelectorAll("[data-l]")) b.disabled = true;
-        const t0 = performance.now();
-        let last = 0, called = false, stopped = false, st = { pl: 0, equity: cfg.capital }, seen = 0;
-        this.frame = (now) => {
-            let t = Math.min(1, (now - t0) / (cfg.time * 1000));
-            if (!stopped) {
-                for (let k = seen; k < t; k += 0.004) if (leverState(cfg.capital, lev, pathAt(cfg.path, k, true)).stop) { t = k; break; }
-                seen = t;
-                const price = priceAt(cfg.path, cfg.start, t, 0, true);
-                if (t - last >= 1 / 60 || t === 1) { this.pts.push(price); last = t; }
-                st = leverState(cfg.capital, lev, pathAt(cfg.path, t, true));
-                if (st.stop) {
-                    stopped = true;
-                    st = { pl: -Math.round(cfg.capital * LEVER_LEVELS.stop), equity: Math.round(cfg.capital * (1 - LEVER_LEVELS.stop)) };
-                    this.fx.sound("hit"); this.fx.haptic("error");
-                    flash(this.root, "bad"); shake(this.root.querySelector(".mg-chart"));
-                    this.root.querySelector(".mg-chart-wrap").insertAdjacentHTML("beforeend", `<div class="mg-stamp">Ликвидация</div>`);
-                    this.coach("Брокер закрыл сделку сам. Даже если цена потом вернётся — тебя в сделке уже нет.", "bad");
-                } else if (st.call && !called) {
-                    called = true;
-                    this.fx.sound("count"); this.fx.haptic("warning"); flash(this.root, "warn");
-                    this.coach("Маржин-колл! Залог упал ниже половины — брокер просит довнести деньги.", "bad");
-                } else if (!called) this.coach(st.pl >= 0 ? (lev === 1 ? "Без плеча: прибыль равна движению цены." : `Цена растёт — с плечом ×${lev} прибыль растёт в ${lev} раз быстрее.`) : (lev === 1 ? "Без плеча: убыток равен движению цены." : `Цена падает — и убыток тоже ×${lev}.`), st.pl >= 0 ? "good" : "bad");
+        this.finish.disabled = true;
+        for (const chip of this.chips) chip.disabled = true;
+        this.action.setAttribute("aria-disabled", "true");
+        this.action.textContent = "Сделка открыта";
+        this.note("Следи за ценой золота", "Выше цены входа у тебя прибыль, ниже — убыток. Их размер зависит от выбранного плеча.");
+        this.frame = now => {
+            const t = Math.min((now - t0) / (cfg.time * 1000), stopAt ?? 1);
+            const stopped = stopAt !== null && t >= stopAt;
+            const price = stopped ? this.levels(lev).stop : priceAt(cfg.path, cfg.start, t, 0, true);
+            while ((sampled + 1) / this.samples <= t) {
+                sampled++;
+                points.push(priceAt(cfg.path, cfg.start, sampled / this.samples, 0, true));
             }
-            const plEl = q("[data-pl]");
-            q("[data-side]").textContent = `Лонг ×${lev} на ${fmt(cfg.capital * lev)} ₽`;
-            plEl.textContent = money(st.pl); plEl.className = tone(st.pl);
-            const share = Math.max(0, st.equity) / cfg.capital;
-            q("[data-bar]").style.width = `${Math.min(100, share * 100)}%`;
-            q("[data-bar]").className = share <= 1 - LEVER_LEVELS.stop + 1e-9 ? "stop" : share <= 1 - LEVER_LEVELS.call + 1e-9 ? "call" : share > 1 ? "plus" : "";
-            q("[data-eq]").textContent = `Залог ${fmt(Math.max(0, st.equity))} ₽ · ${Math.round(share * 100)}%`;
-            this.chart.draw({ lines: [{ pts: this.pts, color: stopped ? DOWN : TEAL, fill: true }], n: this.from + 1 + 60, marks: this.marks(lev),
-                entry: { price: cfg.start, from: this.from, dir: 1, label: `Лонг ×${lev}` } });
-            if (t === 1) this.end(st.pl, called, stopped);
+            const state = leverState(cfg.capital, lev, stopped ? -LEVER_LEVELS.stop / lev : price / cfg.start - 1);
+            this.readout(state.pl, state.equity);
+            this.draw(t === sampled / this.samples ? points : [...points, price], true, stopped);
+            if (!called && callAt !== null && t >= callAt) {
+                called = true;
+                if (!stopped) {
+                    this.fx.sound("count"); this.fx.haptic("warning");
+                    this.note("Маржин-колл", `Убыток достиг ${fmt(cfg.capital * LEVER_LEVELS.call)} ₽. В этой игре это предупреждение брокера. Сделка пока открыта.`);
+                }
+            }
+            if (stopped || t >= 1) this.end(state, price, called, stopped);
         };
     }
-    end(pl, called, stopped) {
-        const cfg = this.cfg, lev = this.lev;
-        this.running = false;
+    end(state, price, called, stopped) {
         this.frame = null;
-        this.tried.set(lev, { pl, called, stopped });
-        this.table();
-        const big = [...this.tried].filter(([l]) => l >= 10), left = Math.max(0, cfg.need - this.tried.size);
-        const enough = !left && big.length > 0;
-        const stopX = [...this.tried].find(([, r]) => r.stopped)?.[0], callX = [...this.tried].find(([, r]) => r.called && !r.stopped)?.[0];
-        const lesson = `Цена за всё время сдвинулась всего на 1%. Без плеча это −${fmt(cfg.capital * 0.01)} ₽. `
-            + (stopX ? `А с ×${stopX} сделку закрыли на дне — до того, как цена вернулась. ` : callX ? `А с ×${callX} был маржин-колл: залог таял на глазах. ` : "")
-            + "Плечо умножает и прибыль, и убыток.";
-        const go = this.root.querySelector("[data-go]");
-        go.insertAdjacentElement("beforebegin", h(`<div class="mg-result ${tone(pl)}">
-            <p class="label">Итог с плечом ×${lev}</p><b class="mg-big" data-big>0 ₽</b>
-            <p>${enough ? lesson : left ? `Попробуй ещё ${left === 1 ? "одно плечо" : `${left} разных плеча`} — путь цены будет тот же.` : "Теперь попробуй большое плечо — ×10 или ×20. Путь цены тот же."}</p>
-            ${enough ? `<div class="mg-row"><button class="mg-cta ghost" data-again>Другое плечо</button><button class="mg-cta" data-end>Завершить</button></div>` : `<button class="mg-cta" data-again>Выбрать другое плечо</button>`}</div>`));
-        countTo(this.root.querySelector("[data-big]"), pl);
-        if (pl < 0 && !stopped) { this.fx.sound("hit"); this.fx.haptic("error"); }
-        this.root.querySelector("[data-again]").onclick = () => { this.tap(); this.pick(); };
-        this.root.querySelector("[data-end]")?.addEventListener("click", () => { this.tap("chest", "success"); this.ctx.done(); });
-        this.root.querySelector(".mg-result").scrollIntoView({ behavior: "smooth", block: "center" });
+        this.running = false;
+        const { capital, start } = this.cfg, lev = this.lev, size = capital * lev;
+        const change = (Math.abs(price / start - 1) * 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+        const verb = price < start ? "подешевело" : "подорожало";
+        this.market.textContent = state.pl < 0 ? "Убыток" : "Прибыль";
+        this.position.textContent = `${change}% × ${fmt(size)} = ${fmt(Math.abs(state.pl))} ₽`;
+        const reason = stopped ? `Потеряно ${LEVER_LEVELS.stop * 100}% залога, поэтому брокер закрыл сделку.`
+            : called ? "После предупреждения цена успела восстановиться до конца сделки." : `Столько ${state.pl < 0 ? "ты потерял" : "ты заработал"} за сделку.`;
+        this.note(stopped ? "Ликвидация · сделка закрыта" : "Сделка завершена", `Золото ${verb} на ${change}%. ${change}% от ${fmt(size)} ₽ — это ${fmt(Math.abs(state.pl))} ₽. ${reason}`);
+        this.tried.set(lev, { ...state, called, stopped });
+        const enough = this.progress();
+        this.action.removeAttribute("aria-disabled");
+        this.action.setAttribute("data-again", "");
+        this.action.classList.toggle("ghost", enough);
+        this.action.textContent = "Другое плечо";
+        this.finish.disabled = !enough;
+        this.finish.classList.toggle("ghost", !enough);
+        for (const chip of this.chips) {
+            chip.disabled = false;
+            chip.classList.toggle("tried", this.tried.has(Number(chip.dataset.l)));
+        }
+        const history = this.root.querySelector(".lever-history");
+        history.hidden = false;
+        history.querySelector("[data-table]").innerHTML = [...this.tried].sort(([a], [b]) => a - b)
+            .map(([l, r]) => `<p><span>×${l}</span><b class="${tone(r.pl)}">${money(r.pl)}</b><em>${r.stopped ? "Ликвидация" : r.called ? "Был маржин-колл" : "До конца сделки"}</em></p>`).join("");
+        if (state.pl < 0) { this.fx.sound("hit"); this.fx.haptic("error"); }
     }
 }
 
@@ -462,124 +536,108 @@ class Arb extends MiniGame {
     constructor(root, ctx) {
         super(root, ctx);
         this.cfg = LEARN.arb; this.i = 0; this.legs = null; this.results = [];
-        this.intro({ title: "Арбитраж", steps: [
+        this.range = [...Object.values(this.cfg.open), ...this.cfg.scenarios.flatMap(s => Object.values(s.close))];
+        this.intro({ title: "Арбитраж", brief: "Сравни цену золота на двух площадках и выбери, где купить. Проследи за разницей цен в четырёх сценариях.", steps: [
             [ICON.gold, "Одно и то же золото торгуют на двух площадках: на Мосбирже (биржа) и на Forex (валютный рынок вне биржи, через брокера). Цены немного разные."],
             [ICON.swap, "Покупаешь там, где <b class=\"up\">дешевле</b> (лонг), продаёшь там, где <b class=\"warn\">дороже</b> (шорт)."],
             [ICON.pinch, "Цены сблизились сильнее, чем съели комиссии, — <b class=\"up\">плюс</b>. Разошлись — <b class=\"down\">минус</b>. Сходятся они не всегда."],
         ] }, () => this.choose());
     }
     choose() {
-        const { open, units } = this.cfg;
-        this.frame = null;
-        this.root.replaceChildren(h(`<div class="mg">
-            <div class="mg-top"><span>Золото · по ${units} единиц на каждой площадке</span></div>
-            <p class="label">Где купим (лонг)? Нажми на площадку</p>
-            <div class="mg-venues pick hint">
-                <button data-v="moex"><span>Мосбиржа</span><b>${fmt(open.moex)} ₽</b><em class="cheap">дешевле</em><strong data-leg></strong></button>
-                <button data-v="forex"><span>Forex</span><b>${fmt(open.forex)} ₽</b><em class="dear">дороже</em><strong data-leg></strong></button>
-            </div>
-            <div class="mg-gap"><i></i><span>разница ${fmt(spreadOf(open))} ₽</span><i></i></div>
-            ${COACH}
+        const cfg = this.cfg;
+        this.i = 0; this.results = []; this.legs = null;
+        this.show(h(`<div class="mg game-panel arb-panel">
+            ${deckScreen(`<div class="panel-heading"><span data-stage>Где купить золото?</span><b>${cfg.units} единиц</b></div>
+                <div class="arb-venues">${Object.entries(cfg.open).map(([v, price]) => `<button data-v="${v}" aria-pressed="false"><span>${v === "moex" ? "Мосбиржа" : "Forex"} <i data-leg></i></span><b>${fmt(price)} ₽</b></button>`).join("")}</div>
+                <canvas class="mg-chart" role="img" aria-label="Цены золота на Мосбирже и Forex"></canvas>
+                <div class="panel-value"><span data-equation>Итог с комиссией</span><b data-total>—</b></div>`)}
             <button class="mg-cta" data-go disabled>Открыть связку</button>
+            <p class="panel-note" role="status">Нажми на площадку, где хочешь купить золото. На второй площадке ты откроешь шорт.</p>
+            <div class="arb-ledger"><p><span>Мосбиржа</span><b>—</b></p><p><span>Forex</span><b>—</b></p>
+                <p><span>Комиссия · 4 × ${fmt(cfg.fee)} ₽</span><b class="down">${money(-4 * cfg.fee)}</b></p></div>
         </div>`));
-        this.coach("Сравни цены. Где выгоднее купить — там, где дешевле или дороже?");
-        let legs = null;
-        for (const b of this.root.querySelectorAll("[data-v]")) b.onclick = () => {
+        const q = s => this.root.querySelector(s);
+        this.venues = [...this.root.querySelectorAll("[data-v]")];
+        this.action = q("[data-go]"); this.net = q("[data-total]"); this.note = q(".panel-note");
+        this.ledger = q(".arb-ledger"); this.stage = q("[data-stage]");
+        this.makeChart(q("canvas"));
+        this.drawVenues([cfg.open.moex, cfg.open.moex], [cfg.open.forex, cfg.open.forex]);
+        for (const b of this.venues) b.onclick = () => {
             this.tap();
-            legs = b.dataset.v === "moex" ? { moex: 1, forex: -1 } : { moex: -1, forex: 1 };
-            this.root.querySelector(".mg-venues").classList.remove("hint");
-            for (const v of this.root.querySelectorAll("[data-v]")) {
-                const long = legs[v.dataset.v] > 0;
-                v.classList.toggle("long", long); v.classList.toggle("short", !long);
-                v.querySelector("[data-leg]").textContent = long ? "▲ ЛОНГ" : "▼ ШОРТ";
+            this.legs = b.dataset.v === "moex" ? { moex: 1, forex: -1 } : { moex: -1, forex: 1 };
+            for (const v of this.venues) {
+                const buy = this.legs[v.dataset.v] === 1;
+                v.setAttribute("aria-pressed", String(buy));
+                v.querySelector("[data-leg]").textContent = buy ? "лонг" : "шорт";
             }
-            const right = legs.moex > 0;
-            this.coach(right ? "Верно: купить дешевле, продать дороже. Теперь важно не куда пойдёт золото, а сократится ли разница." : "Ты покупаешь там, где дороже. Можно и так, но посмотри, что выйдет.", right ? "good" : "bad");
-            this.root.querySelector("[data-go]").disabled = false;
+            this.note.textContent = this.legs.moex === 1 ? "Покупаешь дешевле, продаёшь дороже. При сближении цен связка заработает до вычета комиссии." : "Ты покупаешь дороже и продаёшь дешевле. Посмотри, что произойдёт при сближении цен.";
+            this.action.disabled = false;
         };
-        this.root.querySelector("[data-go]").onclick = () => {
-            if (legs.moex < 0) this.ctx.mistake();
+        this.action.onclick = () => {
+            if (this.legs.moex < 0) this.ctx.mistake();
             this.tap("go", "medium");
-            this.legs = legs; this.i = 0; this.scenario();
+            this.scenario();
         };
+    }
+    drawVenues(m, f) {
+        const lines = [{ pts: m, color: TEAL }, { pts: f, color: GOLD }];
+        this.chart.draw({ lines, range: this.range, band: { lines, color: "rgba(106,235,223,.14)" }, n: 51 });
     }
     scenario() {
-        const cfg = this.cfg, s = cfg.scenarios[this.i], open = cfg.open, q = (x) => this.root.querySelector(x);
-        const side = (v) => (this.legs[v] > 0 ? "лонг ▲" : "шорт ▼");
-        this.root.replaceChildren(h(`<div class="mg">
-            <div class="mg-top">${this.dots(this.i, cfg.scenarios.length)}<span>Сценарий ${this.i + 1} · ${s.name}</span></div>
-            <canvas class="mg-chart tall"></canvas>
-            <p class="mg-legend"><i class="m"></i>Мосбиржа <i class="f"></i>Forex <i class="g"></i>разница</p>
-            <div class="mg-legs">
-                <p><span>Мосбиржа, ${side("moex")}</span><b data-lm>0 ₽</b></p>
-                <p><span>Forex, ${side("forex")}</span><b data-lf>0 ₽</b></p>
-                <p class="sum"><span>Связка вместе (покупка + продажа)</span><b data-lt>0 ₽</b></p>
-            </div>
-            ${COACH}
-        </div>`));
-        const chart = new Chart(q("canvas"), this.ctx.low), m = [open.moex], f = [open.forex];
-        const wob = (a, b, t, k) => Math.round(a + (b - a) * t + Math.sin(Math.PI * t) * Math.sin(t * k) * 18);
-        const t0 = performance.now();
-        let last = 0, done = false;
-        this.coach("Смотри не на то, куда идёт золото, а на полосу между линиями — это разница цен.");
-        this.frame = (now) => {
-            const t = Math.min(1, (now - t0) / (cfg.time * 1000));
-            const pm = wob(open.moex, s.close.moex, t, 23), pf = wob(open.forex, s.close.forex, t, 31);
-            if (!done && (t - last >= 1 / 50 || t === 1)) { m.push(pm); f.push(pf); last = t; }
-            const r = arbResult(this.legs, open, { moex: pm, forex: pf }, cfg.units), plus = r.total >= 0;
-            if (!done) { // после итога строки ног заменены расчётом — дальше только график
-                for (const [k, v] of [["lm", r.moex], ["lf", r.forex], ["lt", r.total]]) { const el = q(`[data-${k}]`); el.textContent = money(v); el.className = tone(v); }
-                const narrow = pf - pm < spreadOf(open);
-                if (t > 0.15) this.coach(`Разница цен ${narrow ? "сокращается" : "растёт"}. ${plus ? "Одна сторона в минусе, другая в плюсе сильнее — связка сейчас в плюсе." : "Связка сейчас в минусе."}`, plus ? "good" : "bad");
+        const cfg = this.cfg, s = cfg.scenarios[this.i], open = cfg.open;
+        this.action.disabled = true; this.action.textContent = "Сделки открыты";
+        this.root.querySelector("[data-equation]").textContent = "Итог с комиссией";
+        const labels = this.ledger.querySelectorAll("span");
+        labels[0].textContent = "Мосбиржа"; labels[1].textContent = "Forex";
+        const amounts = [...this.ledger.querySelectorAll("b")], quotes = this.venues.map(b => b.querySelector("b"));
+        for (const b of this.venues) b.disabled = true;
+        this.stage.textContent = `Сценарий ${this.i + 1} из ${cfg.scenarios.length}`;
+        this.note.textContent = `${s.name}. Следи за расстоянием между линиями.`;
+        const m = [open.moex], f = [open.forex];
+        const quote = (a, b, t, k) => Math.round(a + (b - a) * t + Math.sin(Math.PI * t) * Math.sin(t * k) * 18);
+        const update = t => {
+            const tick = Math.floor(t * 50);
+            for (let i = m.length; i <= tick; i++) {
+                m.push(quote(open.moex, s.close.moex, i / 50, 23));
+                f.push(quote(open.forex, s.close.forex, i / 50, 31));
             }
-            chart.draw({ lines: [{ pts: m, color: TEAL }, { pts: f, color: GOLD }], band: { lines: [{ pts: m }, { pts: f }], color: plus ? "rgba(106,235,223,.14)" : "rgba(255,107,111,.16)" }, n: 51 });
-            if (t === 1 && !done) { done = true; this.result(); }
+            const pm = quote(open.moex, s.close.moex, t, 23), pf = quote(open.forex, s.close.forex, t, 31);
+            const r = arbResult(this.legs, open, { moex: pm, forex: pf }, cfg.units, cfg.fee);
+            quotes[0].textContent = `${fmt(pm)} ₽`; quotes[1].textContent = `${fmt(pf)} ₽`;
+            for (const [i, value] of [r.moex, r.forex, -r.fees].entries()) {
+                amounts[i].textContent = money(value); amounts[i].className = tone(value);
+            }
+            this.net.textContent = money(r.total); this.net.className = tone(r.total);
+            this.drawVenues(t * 50 > tick ? [...m, pm] : m, t * 50 > tick ? [...f, pf] : f);
+            if (t === 1) this.result(r);
         };
+        update(0);
+        const t0 = this.now();
+        this.frame = now => update(Math.min(1, (now - t0) / (cfg.time * 1000)));
     }
-    result() {
-        const cfg = this.cfg, s = cfg.scenarios[this.i], r = arbResult(this.legs, cfg.open, s.close, cfg.units, cfg.fee), last = this.i === cfg.scenarios.length - 1;
-        const side = (v) => (this.legs[v] > 0 ? "лонг" : "шорт");
+    result(r) {
+        this.frame = null;
         this.results.push(r.total);
-        this.root.querySelector(".mg-legs").replaceWith(h(`<div class="mg-calc">
-            <p style="--i:0"><span>Мосбиржа, ${side("moex")}</span><b class="${tone(r.moex)}">${money(r.moex)}</b></p>
-            <p style="--i:1"><span>Forex, ${side("forex")}</span><b class="${tone(r.forex)}">${money(r.forex)}</b></p>
-            <p style="--i:2"><span>Комиссии (вход и выход × 2 площадки)</span><b class="down">${money(-r.fees)}</b></p>
-            <p style="--i:3" class="sum"><span>Итог связки</span><b class="${tone(r.total)}" data-big>0 ₽</b></p>
-            <p style="--i:4" class="note"><span>Разница цен: была ${fmt(spreadOf(cfg.open))} ₽, стала ${fmt(spreadOf(s.close))} ₽</span></p>
-        </div>`));
-        const big = this.root.querySelector("[data-big]");
-        this.later(() => {
-            countTo(big, r.total);
-            if (r.total > 0) { this.fx.sound("coin"); this.fx.haptic("success"); this.later(() => burst(big), 250, big); }
-            else { this.fx.sound("hit"); this.fx.haptic("error"); shake(big.closest(".mg-calc")); }
-        }, 650, big);
-        this.root.querySelector(".mg-coach").insertAdjacentElement("afterend", h(`<button class="mg-cta">${last ? "К выводу →" : "Дальше →"}</button>`));
-        this.root.querySelector(".mg-cta").onclick = () => { this.tap(); if (last) this.final(); else { this.i++; this.scenario(); } };
+        this.tradeFeedback(r.total);
+        const cfg = this.cfg, s = cfg.scenarios[this.i];
+        this.root.querySelector("[data-equation]").textContent = `${fmt(r.moex)} ${r.forex < 0 ? "−" : "+"} ${fmt(Math.abs(r.forex))} − ${fmt(r.fees)}`;
+        this.note.textContent = `Разница цен была ${fmt(spreadOf(cfg.open))} ₽, стала ${fmt(spreadOf(s.close))} ₽. Складываем результаты двух площадок и вычитаем комиссию.`;
+        const labels = this.ledger.querySelectorAll("span");
+        ["moex", "forex"].forEach((v, i) => {
+            const diff = this.legs[v] * (s.close[v] - cfg.open[v]);
+            labels[i].textContent = `${i ? "Forex" : "Мосбиржа"}, ${this.legs[v] > 0 ? "лонг" : "шорт"} · ${fmt(diff)} × ${cfg.units}`;
+        });
+        this.action.disabled = false;
+        const last = this.i + 1 === cfg.scenarios.length;
+        this.action.textContent = last ? "К выводу" : "Следующий сценарий";
+        this.action.onclick = () => { this.tap(); if (last) this.final(); else { this.i++; this.scenario(); } };
     }
     final() {
-        const f = this.cfg.final, wrongLegs = this.legs.moex < 0;
-        this.frame = null;
-        this.root.replaceChildren(h(`<div class="mg">
-            <p class="label">Четыре сценария</p>
-            <div class="mg-bars">${this.results.map((v, i) => `<p style="--i:${i}"><span>${i + 1}</span><i class="${tone(v)}" style="--w:${Math.min(100, Math.abs(v) / 20)}%"></i><b class="${tone(v)}">${money(v)}</b></p>`).join("")}</div>
-            ${wrongLegs ? `<div class="mg-lesson bad"><b>Почему почти везде минус</b><p>Ты купил там, где дороже, а продал там, где дешевле. Когда разница сокращалась, это работало против тебя. Лонг — где дешевле, шорт — где дороже.</p></div>
-            <button class="mg-cta" data-retry>Попробовать ещё раз</button>` : `
-            <p class="mg-q">${f.q}</p>`}
-            ${wrongLegs ? "" : `<div class="mg-answers">${shuffle(f.a).map((a) => `<button class="mg-btn wide" data-ok="${a === f.a[0]}">${a}</button>`).join("")}</div>
-            <div class="mg-after" data-after hidden></div>`}
-        </div>`));
-        this.root.querySelector("[data-retry]")?.addEventListener("click", () => { this.tap(); this.results = []; this.choose(); });
-        for (const b of this.root.querySelectorAll("[data-ok]")) b.onclick = () => {
-            const ok = b.dataset.ok === "true", after = this.root.querySelector("[data-after]");
-            if (!ok) this.ctx.mistake();
-            this.tap(ok ? "coin" : "hit", ok ? "success" : "error");
-            b.classList.add(ok ? "ok" : "bad");
-            if (!ok) shake(b);
-            for (const x of this.root.querySelectorAll("[data-ok]")) x.disabled = true;
-            after.hidden = false;
-            after.replaceChildren(h(`<div class="mg-lesson ${ok ? "" : "bad"}"><p>${ok ? f.ok : f.err}</p>${ok ? `<button class="mg-cta">Завершить</button>` : `<button class="mg-cta ghost">Попробовать ещё</button>`}</div>`));
-            after.querySelector("button").onclick = () => (ok ? (this.tap("chest", "success"), this.ctx.done()) : this.final());
-        };
+        const history = `<details class="lever-history"><summary>Итоги четырёх сценариев</summary><div class="arb-ledger">${this.results.map((v,i) => `<p><span>${this.cfg.scenarios[i].name}</span><b class="${tone(v)}">${money(v)}</b></p>`).join("")}</div></details>`;
+        if (this.legs.moex === 1) { this.question(this.cfg.final, history); return; }
+        this.show(h(`<div class="mg game-panel">${deckScreen(`<h2>Почему связка теряла деньги?</h2><p>Ты купил дороже и продал дешевле. Когда цены сближались, эта разница работала против тебя.</p>`)}
+            <button class="mg-cta" data-retry>Выбрать площадки заново</button>${history}</div>`));
+        this.root.querySelector("[data-retry]").onclick = () => { this.tap(); this.choose(); };
     }
 }
 
@@ -590,7 +648,7 @@ class Costs extends MiniGame {
         super(root, ctx);
         this.cfg = LEARN.costs; this.nights = 0; this.acc = "normal"; this.maxSeen = 0; this.switched = false;
         const n = this.cfg.accounts.normal;
-        this.intro({ title: "Свопы и комиссии", steps: [
+        this.intro({ title: "Свопы и комиссии", brief: "Сравни два счёта. Меняй число ночей и смотри, сколько останется после всех списаний.", steps: [
             [ICON.chart, `Связка уже заработала <b class="up">+${fmt(this.cfg.gross)} ₽</b> на сближении цен. Но это ещё не твоя прибыль.`],
             [ICON.wallet, `Комиссия берётся за 4 сделки: вход и выход на двух площадках — по ${n.fee} ₽.`],
             [ICON.moon, `Каждая ночь, пока держишь связку, — <b class="down">своп ${n.swap} ₽</b> на Forex.`],
@@ -598,68 +656,61 @@ class Costs extends MiniGame {
         ], btn: "Посчитать" }, () => this.play());
     }
     play() {
-        const { accounts, nights } = this.cfg;
-        this.root.replaceChildren(h(`<div class="mg">
-            <div class="mg-top"><span>Учебный пример · связка уже закрыта в плюс</span></div>
-            <div class="mg-acc">${Object.entries(accounts).map(([id, a]) => `<button data-acc="${id}" class="${id === this.acc ? "on" : ""}"><b>${a.name}</b><span>комиссия ${a.fee} ₽ · своп ${a.swap ? `${a.swap} ₽/ночь` : "нет"}</span></button>`).join("")}</div>
-            <label class="mg-slider"><span>Держу связку: <b data-n></b></span><input type="range" min="0" max="${nights}" step="1" value="${this.nights}"></label>
-            <div class="mg-fall">
-                <p><span>Заработок на сближении цен</span><i class="up" data-bg></i><b class="up" data-g></b></p>
-                <p><span>Комиссии (4 сделки)</span><i class="down" data-bf></i><b class="down" data-f></b></p>
-                <p><span>Свопы</span><i class="down" data-bs></i><b data-s></b></p>
-                <p class="sum"><span>Остаётся тебе</span><i data-bn></i><b data-net></b></p>
-            </div>
-            ${COACH}
-            <div data-quiz></div>
+        const cfg = this.cfg;
+        this.show(h(`<div class="mg game-panel costs-panel">
+            <div class="mg-acc" role="group" aria-label="Тип счёта">${Object.entries(cfg.accounts).map(([id, a]) => `<button data-acc="${id}" aria-label="${a.name}">${id === "noswap" ? "Без свопов" : a.name}</button>`).join("")}</div>
+            ${deckScreen(`<div class="cost-lines mg-fall">
+                <p><span>До расходов</span><i class="up" data-bg></i><b class="up" data-g></b></p>
+                <p><span data-fee-label></span><i class="down" data-bf></i><b class="down" data-f></b></p>
+                <p><span data-swap-label></span><i class="down" data-bs></i><b data-s></b></p>
+                <p class="sum"><span>Твой итог</span><i data-bn></i><b data-net></b></p>
+            </div>`)}
+            <div class="cost-nights"><div class="panel-heading"><label for="cost-nights">Ночей в сделке</label><b data-n></b></div>
+                <div class="deck-controls nights-controls"><div class="deck-arrows"><button data-prev-night aria-label="На одну ночь меньше">◀</button></div>
+                    <input id="cost-nights" type="range" min="0" max="${cfg.nights}" step="1" value="${this.nights}">
+                    <div class="deck-arrows"><button data-next-night aria-label="На одну ночь больше">▶</button></div></div></div>
+            <button class="mg-cta" data-quiz disabled>К вопросу</button>
+            <p class="panel-note" data-guide></p>
         </div>`));
-        const q = (s) => this.root.querySelector(s), input = q("input");
+        const q = s => this.root.querySelector(s), input = q("input");
         for (const b of this.root.querySelectorAll("[data-acc]")) b.onclick = () => {
             this.tap();
-            this.acc = b.dataset.acc; this.switched = true;
-            for (const x of this.root.querySelectorAll("[data-acc]")) x.classList.toggle("on", x === b);
+            if (this.acc !== b.dataset.acc) this.switched = true;
+            this.acc = b.dataset.acc;
             this.update();
         };
+        q("[data-prev-night]").onclick = () => { input.stepDown(); input.oninput(); };
+        q("[data-next-night]").onclick = () => { input.stepUp(); input.oninput(); };
+        q("[data-quiz]").onclick = () => { this.tap(); this.question(cfg.final); };
         input.oninput = () => {
-            const v = Number(input.value);
-            if (v !== this.nights) this.fx.haptic("light");
-            this.nights = v; this.maxSeen = Math.max(this.maxSeen, v);
+            const value = Number(input.value);
+            if (this.nights !== value) this.fx.haptic("light");
+            this.nights = value; this.maxSeen = Math.max(this.maxSeen, value);
             this.update();
         };
         this.update();
     }
     update() {
-        const cfg = this.cfg, a = cfg.accounts[this.acc], r = costsNet(cfg.gross, a.fee, a.swap, this.nights), q = (s) => this.root.querySelector(s);
-        const w = (v) => `${Math.min(100, (Math.abs(v) / cfg.gross) * 100)}%`;
-        const word = (n) => (n % 10 === 1 && n % 100 !== 11 ? "ночь" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "ночи" : "ночей");
-        q("[data-n]").textContent = this.nights ? `${this.nights} ${word(this.nights)}` : "закрыл в тот же день";
-        q("[data-g]").textContent = money(r.gross); q("[data-bg]").style.width = w(r.gross);
-        q("[data-f]").textContent = money(-r.fees); q("[data-bf]").style.width = w(r.fees);
-        q("[data-s]").textContent = money(r.swaps); q("[data-s]").className = tone(r.swaps); q("[data-bs]").style.width = w(r.swaps);
-        const net = q("[data-net]"), bar = q("[data-bn]");
-        net.textContent = money(r.net); net.className = tone(r.net);
-        bar.className = tone(r.net); bar.style.width = w(r.net);
-        const even = a.swap ? Math.ceil((cfg.gross - a.fee * 4) / -a.swap) : 0;
-        if (r.net < 0) this.coach("Свопы съели всю прибыль — связка в минусе, хотя цены сошлись как надо.", "bad");
-        else if (!this.nights) this.coach(`Закрыл в тот же день — платишь только комиссии: 4 × ${a.fee} = ${fmt(r.fees)} ₽.`, "good");
-        else if (a.swap) this.coach(`Каждая ночь — ещё ${-a.swap} ₽. Через ${even} ночей от прибыли не останется ничего.`, r.net > cfg.gross / 3 ? "good" : "bad");
-        else this.coach(`Свопов нет, но комиссия выше: 4 × ${a.fee} = ${fmt(r.fees)} ₽. Сколько ни держи — итог тот же.`, "good");
-        if (this.maxSeen >= cfg.need && this.switched && !this.quizShown) this.quiz();
-    }
-    quiz() {
-        const f = this.cfg.final, box = this.root.querySelector("[data-quiz]");
-        this.quizShown = true;
-        box.replaceChildren(h(`<div class="mg-lesson"><b>Проверь себя</b><p class="mg-q">${f.q}</p>
-            <div class="mg-answers">${shuffle(f.a).map((a) => `<button class="mg-btn wide" data-ok="${a === f.a[0]}">${a}</button>`).join("")}</div><div data-after></div></div>`));
-        for (const b of box.querySelectorAll("[data-ok]")) b.onclick = () => {
-            const ok = b.dataset.ok === "true", after = box.querySelector("[data-after]");
-            if (!ok) { this.ctx.mistake(); shake(b); }
-            this.tap(ok ? "coin" : "hit", ok ? "success" : "error");
-            b.classList.add(ok ? "ok" : "bad");
-            for (const x of box.querySelectorAll("[data-ok]")) x.disabled = true;
-            after.replaceChildren(h(`<div><p>${ok ? f.ok : f.err}</p>${ok ? '<button class="mg-cta">Завершить</button>' : '<button class="mg-cta ghost">Ещё раз</button>'}</div>`));
-            after.querySelector("button").onclick = () => (ok ? (this.tap("chest", "success"), this.ctx.done()) : this.quiz());
-        };
-        box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const cfg = this.cfg, a = cfg.accounts[this.acc], r = costsNet(cfg.gross, a.fee, a.swap, this.nights), q = s => this.root.querySelector(s);
+        q("[data-n]").textContent = String(this.nights);
+        q("[data-prev-night]").disabled = this.nights === 0;
+        q("[data-next-night]").disabled = this.nights === cfg.nights;
+        for (const b of this.root.querySelectorAll("[data-acc]")) {
+            const selected = b.dataset.acc === this.acc;
+            b.setAttribute("aria-pressed", String(selected)); b.classList.toggle("on", selected);
+        }
+        q("[data-fee-label]").textContent = `Комиссии · 4 × ${fmt(a.fee)}`;
+        q("[data-swap-label]").textContent = `Свопы · ${this.nights} × ${fmt(Math.abs(a.swap))}`;
+        for (const [key, value] of [["g", r.gross], ["f", -r.fees], ["s", r.swaps], ["n", r.net]]) {
+            const amount = q(key === "n" ? "[data-net]" : `[data-${key}]`), bar = q(`[data-b${key}]`);
+            amount.textContent = money(value); amount.className = tone(value);
+            bar.style.width = `${Math.min(100, Math.abs(value) / cfg.gross * 100)}%`; bar.className = tone(value);
+        }
+        const ready = this.maxSeen >= cfg.need && this.switched;
+        q("[data-quiz]").disabled = !ready;
+        const next = !this.switched ? "Сравни оба счёта." : "";
+        const nights = this.maxSeen < cfg.need ? `Выставь хотя бы ${cfg.need} ночей.` : "";
+        q("[data-guide]").textContent = `${fmt(r.gross)} ₽ дохода минус ${fmt(r.fees)} ₽ комиссий и ${fmt(-r.swaps)} ₽ за ночи. ${[next, nights].filter(Boolean).join(" ") || "Теперь можно ответить на вопрос."}`;
     }
 }
 
@@ -670,7 +721,7 @@ class Scanner extends MiniGame {
     constructor(root, ctx) {
         super(root, ctx);
         this.cfg = LEARN.scanner; this.res = {};
-        this.intro({ title: "Сканер", steps: [
+        this.intro({ title: "Сканер", brief: `Нажимай на актив, когда разница цен больше ${this.cfg.fee} ₽. В первом раунде ищи сам, во втором тебе поможет сканер.`, steps: [
             [ICON.search, "Перед тобой цены 4 активов на Мосбирже и на Forex. Они меняются каждые полсекунды."],
             [ICON.wallet, `Выгодно, когда разница больше комиссий — <b class="up">больше ${this.cfg.fee} ₽</b> на лот.`],
             [ICON.timer, `Раунд 1 — ищешь сам: нажми на строку, как только увидишь выгодную разницу. На раунд ${this.cfg.round} секунд.`],
@@ -679,87 +730,96 @@ class Scanner extends MiniGame {
     }
     round(mode) {
         const cfg = this.cfg, scan = mode === "scan", total = cfg.windows.length;
-        this.root.replaceChildren(h(`<div class="mg">
-            <div class="mg-top">${this.dots(scan ? 1 : 0, 2)}<span>${scan ? "Раунд 2 · со сканером" : "Раунд 1 · ищешь сам"}</span></div>
+        this.show(h(`<div class="mg game-panel scanner-panel">
+            ${deckScreen(`<div class="panel-heading"><span>${scan ? "Со сканером" : "Вручную"} · порог ${cfg.fee} ₽</span><b data-time>${cfg.round} с</b></div>
             <div class="mg-timer"><i data-timer></i></div>
-            <p class="mg-explain">Выгодно, если разница <b>больше ${cfg.fee} ₽</b>. Поймано: <b data-c>0</b> из ${total} · мимо: <b data-x>0</b></p>
-            <div class="mg-scan">
-                <p class="head"><span>Актив, ₽ за лот</span><span>Мосбиржа</span><span>Forex</span><span>Разница</span></p>
-                ${cfg.assets.map((a, i) => `<button data-a="${i}"><span>${a.name}</span><span data-m></span><span data-f></span><b data-d></b></button>`).join("")}
-            </div>
-            <div class="mg-notes" data-notes></div>
-            ${COACH}
+            <div class="mg-scan"><p class="head"><span>Актив</span><span>Мосбиржа</span><span>Forex</span><span>Разница</span></p>
+            ${cfg.assets.map((a,i) => `<button data-a="${i}"><span>${a.name}</span><span data-m></span><span data-f></span><b data-d></b></button>`).join("")}</div>`)}
+            <button class="mg-cta ghost" data-signal disabled>${scan ? "Ждём сигнал" : `Нажми на разницу больше ${cfg.fee} ₽`}</button>
+            <p class="scan-score">Поймано <b data-c>0</b> из ${total} · Ошибочных нажатий <b data-x>0</b></p>
+            <p class="panel-note" role="status">${scan ? "Нажми на сигнал сканера или на подсвеченную строку." : "В последнем столбце ищи сумму больше комиссии. Нажми на строку, пока разница выгодна."}</p>
         </div>`));
-        const q = (s) => this.root.querySelector(s), rows = [...this.root.querySelectorAll("[data-a]")];
-        const st = { caught: new Set(), missed: new Set(), wrong: 0, notified: new Set() };
-        this.coach(scan ? "Сканер включён. Жди уведомления и жми на него — или на подсвеченную строку." : "Смотри на столбец «Разница». Больше 40 — жми на строку, пока не закрылась.");
-        const catchIt = (open, row) => {
-            if (open && !st.caught.has(open.i)) {
-                st.caught.add(open.i);
+        const q = s => this.root.querySelector(s), rows = [...this.root.querySelectorAll("[data-a]")];
+        const timer = q("[data-timer]"), clock = q("[data-time]"), action = q("[data-signal]"), note = q(".panel-note");
+        const caught = new Set(), t0 = this.now();
+        let wrong = 0, shown = null, lastTick = -1, seconds = cfg.round;
+        const waitSignal = () => {
+            action.disabled = true; action.classList.remove("mg-note"); action.classList.add("ghost");
+            action.textContent = "Ждём сигнал";
+        };
+        const check = row => {
+            const i = Number(row.dataset.a), t = (this.now() - t0) / 1000;
+            if (t >= cfg.round) return;
+            const open = scanOpen(cfg.windows, t, cfg.life);
+            if (open?.i !== shown?.i) { note.textContent = "Цены изменились. Посмотри на свежую разницу."; return; }
+            const gap = Number(row.dataset.gap), net = gap - cfg.fee;
+            if (open && open.asset === i) {
+                if (caught.has(open.i)) return;
+                caught.add(open.i);
                 this.tap("coin", "success");
-                row?.classList.add("hit"); setTimeout(() => row?.classList.remove("hit"), 400);
-                q("[data-c]").textContent = st.caught.size;
-                this.coach("Поймал! Разница больше комиссий — такая сделка имеет смысл.", "good");
-            } else if (!open || open.asset !== Number(row?.dataset.a)) {
-                st.wrong++;
-                this.tap("hit", "error"); if (row) shake(row);
-                q("[data-x]").textContent = st.wrong;
-                this.coach("Здесь разница меньше комиссий — сделка ушла бы в минус.", "bad");
+                row.classList.remove("lit"); row.classList.add("hit");
+                this.later(() => row.classList.remove("hit"), 400, row);
+                q("[data-c]").textContent = String(caught.size);
+                if (scan) waitSignal();
+                note.textContent = `${cfg.assets[i].name}. Разница ${gap} ₽ минус комиссия ${cfg.fee} ₽ даёт ${money(net)} на лот. Возможность засчитана.`;
+            } else {
+                wrong++; this.tap("hit", "error");
+                q("[data-x]").textContent = String(wrong);
+                note.textContent = `${cfg.assets[i].name}. Разница ${gap} ₽ меньше комиссии ${cfg.fee} ₽. После вычета вышло бы ${money(net)} на лот.`;
             }
         };
-        for (const row of rows) row.onclick = () => catchIt(scanOpen(cfg.windows, (performance.now() - t0) / 1000, cfg.life), row);
-        const t0 = performance.now();
-        let lastTick = -1;
-        this.frame = (now) => {
-            const t = (now - t0) / 1000, open = scanOpen(cfg.windows, t, cfg.life);
-            q("[data-timer]").style.width = `${Math.max(0, 1 - t / cfg.round) * 100}%`;
-            if (Math.floor(t / cfg.tick) !== lastTick) { // новые цены — раз в tick секунд
-                lastTick = Math.floor(t / cfg.tick);
+        for (const row of rows) row.onclick = () => check(row);
+        action.onclick = () => { if (shown) check(rows[shown.asset]); };
+        const paint = t => {
+            const open = scanOpen(cfg.windows, t, cfg.life), tick = Math.floor(t / cfg.tick);
+            timer.style.width = `${Math.max(0, 1 - t / cfg.round) * 100}%`;
+            const left = Math.max(0, Math.ceil(cfg.round - t));
+            if (seconds !== left) { seconds = left; clock.textContent = `${left} с`; }
+            if (tick !== lastTick || open?.i !== shown?.i) {
+                const changed = open?.i !== shown?.i;
                 cfg.assets.forEach((a, i) => {
                     const m = Math.round(a.moex * (1 + (Math.random() - 0.5) * 0.002));
-                    const d = open?.asset === i ? 62 + ((open.i * 17) % 45) : 5 + Math.round(Math.random() * 28);
-                    const r = rows[i];
-                    r.querySelector("[data-m]").textContent = fmt(m);
-                    r.querySelector("[data-f]").textContent = fmt(m + d);
-                    const db = r.querySelector("[data-d]");
-                    db.textContent = `${d} ₽`;
-                    db.className = d > cfg.fee ? "up" : "";
-                    r.classList.toggle("lit", scan && open?.asset === i && !st.caught.has(open.i));
+                    const gap = open?.asset === i ? 62 + ((open.i * 17) % 45) : 5 + Math.round(Math.random() * 28);
+                    const row = rows[i];
+                    row.dataset.gap = gap;
+                    row.querySelector("[data-m]").textContent = fmt(m); row.querySelector("[data-f]").textContent = fmt(m + gap);
+                    const value = row.querySelector("[data-d]");
+                    value.textContent = `${gap} ₽`; value.className = gap > cfg.fee ? "up" : "";
+                    row.classList.toggle("lit", scan && open?.asset === i && !caught.has(open.i));
                 });
+                if (scan && changed) {
+                    if (open) {
+                        action.disabled = false; action.classList.remove("ghost"); action.classList.add("mg-note");
+                        action.textContent = `${cfg.assets[open.asset].name} · разница ${rows[open.asset].dataset.gap} ₽`;
+                        this.tap("count", "medium");
+                    } else waitSignal();
+                }
+                shown = open; lastTick = tick;
             }
-            // окно закрылось, а его не поймали — упущено
-            cfg.windows.forEach(([at], i) => { if (t >= at + cfg.life && !st.caught.has(i) && !st.missed.has(i)) { st.missed.add(i); if (!scan) this.coach("Упустил: разница уже закрылась. Вручную за всеми ценами не уследить.", "bad"); } });
-            if (scan && open && !st.notified.has(open.i)) { // уведомление сканера
-                st.notified.add(open.i);
-                const a = cfg.assets[open.asset], note = h(`<button class="mg-note">🔔 <b>${a.name}</b>: разница больше ${cfg.fee} ₽ — проверь</button>`);
-                note.onclick = () => { catchIt(open, rows[open.asset]); note.remove(); }; // уведомление — про своё окно: засчитывается, пока видно
-                q("[data-notes]").prepend(note);
-                this.fx.sound("count"); this.fx.haptic("medium");
-                this.later(() => note.remove(), (cfg.windows[open.i][0] + cfg.life - t) * 1000); // исчезает вместе с выгодной разницей
-            }
-            if (t >= cfg.round) { this.frame = null; this.end(mode, st); }
+        };
+        paint(0);
+        this.frame = now => {
+            const t = (now - t0) / 1000;
+            paint(t);
+            if (t < cfg.round) return;
+            this.frame = null;
+            for (const row of rows) row.disabled = true;
+            this.res[mode] = { caught: caught.size, wrong };
+            action.classList.remove("mg-note", "ghost"); action.disabled = false;
+            action.textContent = scan ? "Сравнить раунды" : "Включить сканер";
+            action.onclick = () => { this.tap(); if (scan) this.summary(); else this.round("scan"); };
+            note.textContent = `Появилось ${total} выгодных возможностей. Поймано ${caught.size}, пропущено ${total - caught.size}. Ошибочные нажатия считаются отдельно.`;
         };
     }
-    end(mode, st) {
+    summary() {
         const total = this.cfg.windows.length;
-        this.res[mode] = { caught: st.caught.size, wrong: st.wrong };
-        if (mode === "hand") {
-            this.root.querySelector(".mg-notes").insertAdjacentElement("afterend", h(`<div class="mg-result ${st.caught.size >= total ? "up" : "down"}">
-                <p class="label">Раунд 1 · вручную</p><b class="mg-big">${st.caught.size} из ${total}</b>
-                <p>${st.caught.size >= total ? "Отлично! Но представь, что активов не 4, а 40, и смотреть надо весь день." : "Цены меняются быстрее, чем успеваешь их сравнить. А активов на деле не 4, а десятки."}</p>
-                <button class="mg-cta">Включить сканер →</button></div>`));
-            this.root.querySelector(".mg-result .mg-cta").onclick = () => { this.tap("go", "medium"); this.round("scan"); };
-            return;
-        }
-        const scan = this.res.scan, hand = this.res.hand || { caught: 0 };
-        this.root.replaceChildren(h(`<div class="mg">
-            <h2 class="mg-h">Сам и со сканером</h2>
-            <div class="mg-bars">
-                <p style="--i:0"><span>Вручную</span><i class="down" style="--w:${(hand.caught / total) * 100}%"></i><b>${hand.caught} из ${total}</b></p>
-                <p style="--i:1"><span>Сканер</span><i class="up" style="--w:${(scan.caught / total) * 100}%"></i><b>${scan.caught} из ${total}</b></p>
-            </div>
-            <div class="mg-lesson"><b>Что запомнить</b><p>Сканер следит за всеми ценами сразу и экономит часы ручной работы. Но он только находит расхождение: проверить комиссии, свопы и риск и решить, входить ли, — твоя работа. Прибыль он не гарантирует.</p></div>
-            <button class="mg-cta">Завершить</button></div>`));
+        this.show(h(`<div class="mg game-panel">
+            ${deckScreen(`<h2>Сам и со сканером</h2><div class="arb-ledger">${["hand", "scan"].map((mode,i) => {
+                const r = this.res[mode];
+                return `<p><span>${i ? "Со сканером" : "Вручную"}<small>Пропущено ${total - r.caught} · ошибок ${r.wrong}</small></span><b>${r.caught} из ${total}</b></p>`;
+            }).join("")}</div>`)}
+            <button class="mg-cta">Завершить</button>
+            <p class="panel-note">Одно очко даёт нажатие на актив, пока разница цен выше ${this.cfg.fee} ₽. Повторное нажатие на ту же возможность второго очка не даёт.</p></div>`));
         this.root.querySelector(".mg-cta").onclick = () => { this.tap("chest", "success"); this.ctx.done(); };
     }
 }

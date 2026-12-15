@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "p2p-game",
+  "account_id": "b2e0ade73e0c3fbac386d785eca5ace1",
+  "keep_vars": true,
   "main": "worker/index.mjs",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],

@@ -2,11 +2,12 @@
 // прыгает через баки, подкатывается под «блокировки» и объезжает тачки.
 
 import { questAdd } from "./quests.mjs";
-import { LEARN, HERO_QUIRKS, TRUCKS, BOOST_TIME, NPCS, STORY_HERO_LINES, FREE_BOSS, NIKITA_BAG, bagLoot, bagRisk, NIKITA_PEEL, BALANCE, LINKS, DEATH_TEXT, TIPS, BOOT_TIPS, CHARACTERS, VIETNAM,QUALITY, QUALITY_TIERS, HERO_PERKS, UPGRADES, APPEAL_PRICE, APPEAL_ENABLED, CHAPTERS, POWERUPS, WALLS, QUESTIONS, CLIENT_TYPES, LANE_LABELS, WIND, VENT, HERO_SKILLS, BOSS, CHAPTER_BOSSES, BOSS_FIGHT, ARCHES, POLICE_OFFICER, CHASER, SKY, HERO_LINES, CHASER_LINES, BOOSTS, BOOST_LIMIT, STORIES, FIGHT, FIGHTERS, CHARGES, GORILLA, EXAM, CHASE_GRUDGE, MASK_SCENE, LOOK2, HEAT_AFTER, CINE, SOUNDS, CHASERS, heroFighter, GORILLA_HINT_CH2, CARDS, CARD_SHOP, CARD_DASH, LETTERS, CONTINUE_TIME, INTRO_CHASE } from "./config.js";
+import { HERO_QUIRKS, TRUCKS, BOOST_TIME, NPCS, FREE_BOSS, NIKITA_BAG, bagLoot, bagRisk, NIKITA_PEEL, BALANCE, LINKS, DEATH_TEXT, TIPS, BOOT_TIPS, CHARACTERS, VIETNAM,QUALITY, QUALITY_TIERS, HERO_PERKS, UPGRADES, APPEAL_PRICE, APPEAL_ENABLED, CHAPTERS, POWERUPS, WALLS, QUESTIONS, CLIENT_TYPES, LANE_LABELS, WIND, VENT, HERO_SKILLS, BOSS, CHAPTER_BOSSES, BOSS_FIGHT, ARCHES, POLICE_OFFICER, CHASER, SKY, HERO_LINES, CHASER_LINES, BOOSTS, BOOST_LIMIT, STORIES, FIGHTERS, GORILLA, CHASE_GRUDGE, LOOK2, HEAT_AFTER, CINE, SOUNDS, CHASERS, heroFighter, GORILLA_HINT_CH2, CARDS, CARD_SHOP, CARD_DASH, LETTERS, CONTINUE_TIME, INTRO_CHASE } from "./config.js";
 import { CURVE, curveUniform, curveSide } from "./curve.js";
 import { RecordScreen } from "./record-screen.js";
 import { CatchScene, CATCH_END, aim as aimBone } from "./catch-scene.js";
-import { Fight } from "./fight.js";
+import { showStoryRoute } from "./story-route.js";
+import { STORY_ROUTES } from "./story-routes.mjs";
 import { PhoneScene } from "./phone-scene.js";
 import { StoryStage } from "./story-stage.js";
 import { ChapterScene } from "./chapter-scene.js";
@@ -226,6 +227,7 @@ function parseAnswer(raw) {
 
 const FLY_TAKEOFF = 0.75; // с: набор высоты в полёте
 const RUNOUT_TIME = 2; // с: герой сбегает на нет перед заставкой босса
+const QUESTION_VISIBLE_AHEAD = 75; // метры до таблички, с которых читают вопрос
 
 class Game {
     constructor() {
@@ -249,21 +251,21 @@ class Game {
         this.autoQuality = this.quality;
         this.storyModelLoader = loadModel; // сюжетные сцены грузят модели через него
         // настройки игрока (музыка, звуки, вибрация, графика) — из памяти телефона
-        try { this.settings = JSON.parse(localStorage.getItem("p2p_settings") || "{}"); } catch { this.settings = {}; }
+        try { this.settings = JSON.parse(localStorage.getItem("pmb_settings") || "{}"); } catch { this.settings = {}; }
         // Сохраняем выбранные игроком графику и частоту, включая старые профили.
         if (this.settings.v !== 2) {
             this.settings.v = 2;
-            try { localStorage.setItem("p2p_settings", JSON.stringify(this.settings)); } catch {}
+            try { localStorage.setItem("pmb_settings", JSON.stringify(this.settings)); } catch {}
         }
         // телефон: «Высокой» больше нет (iPhone на ней давал 29 FPS против 55 на средней при почти той же картинке) — сохранённую переводим на «Авто»
         if (mobile && this.settings.quality === "high") {
             delete this.settings.quality;
-            try { localStorage.setItem("p2p_settings", JSON.stringify(this.settings)); } catch {}
+            try { localStorage.setItem("pmb_settings", JSON.stringify(this.settings)); } catch {}
         }
         const requestedLocation = new URLSearchParams(location.search).get("location");
         if (["winter", "street", "auto"].includes(requestedLocation)) {
             this.settings.location = requestedLocation;
-            try { localStorage.setItem("p2p_settings", JSON.stringify(this.settings)); } catch {}
+            try { localStorage.setItem("pmb_settings", JSON.stringify(this.settings)); } catch {}
         }
         // режим: ?startapp=q / noq задаёт его и снимает выбор при первом входе
         const sp = (tg.startParam || "").toLowerCase();
@@ -287,7 +289,7 @@ class Game {
         this.profile = new Profile();
         this.hub = new Hub(this, this.profile);
         let saved = null;
-        try { saved = localStorage.getItem("p2p_hero"); } catch {}
+        try { saved = localStorage.getItem("pmb_hero"); } catch {}
         this.selectHero(CHARACTERS.find((c) => c.id === saved && !c.locked) ? saved : CHARACTERS[0].id);
         // невыкупленного героя (раньше все были бесплатными) меняем на стартового
         this.hub.render(); // кошелёк и плитки — сразу из локальной копии
@@ -311,7 +313,7 @@ class Game {
         this.applySettings();
 
         tg.init();
-        tg.getBest().then((b) => { this.best = b; this.renderMenu(); });
+        tg.getBest().then((b) => { this.best = Math.max(this.best, b); this.renderMenu(); });
 
         this.clock = new THREE.Clock();
         this.pacer = new FramePacer();
@@ -320,7 +322,7 @@ class Game {
         // Перезапускаем остановленный цикл только при смене экрана/окна.
         // HUD и анимации интерфейса не требуют собственного игрового кадра.
         this.screenObserver = new MutationObserver(() => this.wakeLoop());
-        for (const el of document.querySelectorAll(".screen, .modal, .view, #gorilla-guide, #case-open")) {
+        for (const el of document.querySelectorAll(".screen, .modal, .view, #gorilla-guide, #case-open, #boss-splash")) {
             this.screenObserver.observe(el, { attributes: true, attributeFilter: ["hidden"] });
         }
         this.wakeLoop();
@@ -567,8 +569,8 @@ class Game {
         this.pendingInput = null; // табличка с вводом числа: откроется, когда герой до неё добежит
         this.starsT = 0;
         this.fitLevel = 0; document.querySelector(".ticker")?.classList.remove("fit1", "fit2", "fit3"); // кегль капсулы — заново (fitTicker)
-        this.storyCatch = false; // глава 1: Мизулина догоняет по сценарию (ролик перед боем)
-        this.hintSaid = false; this.storyWaitT = 0; this.afterSpawned = false;
+        this.afterSpawned = false;
+        this.cordonReview = null;
         this.grudgeTold = false;
         clearTimeout(this.gorillaT); if ($("gorilla")) $("gorilla").hidden = true;
         this.storyOn = false;
@@ -689,15 +691,23 @@ class Game {
     async start() {
         if (this.hub.guide.active) return;
         if ((this.state !== "menu" && this.state !== "over") || this.heroLoading) return;
+        const entry = this.state;
+        if (this.startPending) return;
+        this.startPending = true;
+        try { await this.profile.ready; } finally { this.startPending = false; }
+        if (this.state !== entry || this.heroLoading || this.hub.guide.active) return;
         this.dropIntroStage();
         this.world.placeNikitas();
         const chapterStory = this.story;
+        if (chapterStory && this.profile.data.storyBoss === chapterStory.id) {
+            this.audio.unlock();
+            prize.event(`run:${chapterStory.id}`);
+            return this.enterStoryRoute(chapterStory);
+        }
         if (chapterStory) {
             // Каждая глава использует уже существующий район — без дополнительных постоянных источников света.
-            // Глава идёт в своём районе (1 — зимний, 2 и 3 — ночной): ролики и декорации (кордон, штаб) сделаны под него,
-            // а с районом с карты глава 2 шла на снегу. Выбор на карте — для свободного бега
-            // смена района — тяжёлая: только под затемнением, иначе экран лагает на глазах перед роликом
-            const toLocation = () => this.setLocation(["winter", "street", "street"][chapterStory.id - 1]);
+            // Смена района тяжёлая: применяем выбор под затемнением до первого кадра сцены.
+            const toLocation = () => this.setLocation(this.runLocation(chapterStory));
             if (chapterStory.id === 1 && !this.profile.data.phoneSceneSeen) {
                 this.state = "storyintro";
                 this.rat.position.set(0, 0, 0);
@@ -732,11 +742,8 @@ class Game {
                 this.profile.save();
                 this.state = "menu";
             }
-            this.state = "storyintro"; // декорации босса греем под затемнением: посреди забега это был рывок на 0,7 с
-            // 02.11: продолжение сразу с босса (storyBoss, реванш) — декорации забега не нужны, бой начнётся сразу. Их загрузка
-            // держала чёрный экран до 6 с перед заставкой «БОСС»
-            const toBoss = this.profile.data.storyBoss === chapterStory.id;
-            await this.underFade(() => { toLocation(); return toBoss ? null : this.prepareStage(chapterStory.id); });
+            this.state = "storyintro";
+            await this.underFade(toLocation);
             if (this.state !== "storyintro") return;
             this.state = "menu";
         } else this.setLocation(this.heroLocation(this.heroId));
@@ -745,11 +752,6 @@ class Game {
         this.audio.unlock();
         this.resetRun();
         if (this.questions && this.story) prize.event(`run:${this.story.id}`); // сервер сам засекает начало забега главы
-        // бойцы босса главы — скачиваем в фоне, пока бежим (через 6 с: сначала препятствия и витрины)
-        // сюжет — запомнить сейчас: через 6 с его уже может не быть (вышли в меню, глава сменилась) — раньше тут падало «null.opponent»
-        const st0 = this.story;
-        if (st0 && this.profile.data.storyBoss !== st0.id) this.prepareStage(st0.id); // сразу в бой — декорации не нужны (их сборка дёргала бы бой)
-        if (st0) setTimeout(() => { for (const id of [heroFighter(this.heroId), st0.opponent]) preloadModel(FIGHTERS[id]?.model); if ((st0.exam || this.storyMask(st0)) && MASK_SCENE.on) preloadModel(MASK_SCENE.model); }, 6000);
         this.cardRunId = null; // «Карта»: сервер засекает старт забега и сам считает лимит карт
         prize.cardRun().then((r) => {
             if (this.runId !== run || !r?.runId) return;
@@ -763,12 +765,6 @@ class Game {
         $("daily").hidden = true; // ежедневная награда не висит поверх забега (заберётся в меню)
         $("mode").hidden = true;
         this.show("hud");
-        if (st0 && this.profile.data.storyBoss === st0.id) { // вышел из игры у босса: сразу к нему, глава уже пройдена
-            this.storyOn = true;
-            this.state = "bossintro";
-            this.audio.music("run");
-            return void this.startStoryFight(true);
-        }
         // старт без отсчёта «3-2-1», как в раннерах: сразу «ПОГНАЛИ!» и бег, погоня первые секунды дышит в спину
         // (в главе с погоней и у больного героя своя погоня — там без этого)
         const cd = $("countdown");
@@ -785,7 +781,7 @@ class Game {
         const ch2 = !st && this.questions && this.profile.chapter().index === 1; // глава 2: намёк «Горилла = Павел» (v2.7 §13.2)
         if (ch2) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla(GORILLA_HINT_CH2, false, 3400), 900);
         if (!st && nb) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla(nb.text, false, 5200), ch2 ? 5600 : 900);
-        if (st && this.questions) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla((st.chase && !this.grudge && st.chaseHint) || st.hub || `${st.name}: ${st.title}. Страх ${st.fear}. Каждая верная табличка — заряд против босса.`, true, 4500), 900);
+        if (st && this.questions) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla((st.chase && !this.grudge && st.chaseHint) || st.hub || `${st.name}: ${st.title}. Страх ${st.fear}. После вопросов выберешь свой маршрут.`, true, 4500), 900);
         this.chaserSaid = false;
         const sick = this.heroCfg?.sick;
         if (sick) setTimeout(() => this.runId === run && this.state === "playing" && this.hub.toast(sick.start), 1200);
@@ -909,6 +905,7 @@ class Game {
     }
 
     toMenuNow() {
+        this.closeStoryRoute();
         this.world.placeNikitas();
         this.dropIntroStage();
         this.endArrest();
@@ -966,6 +963,10 @@ class Game {
         this.kick(0.5, 10);
         this.overAt = this.t;
 
+        const caughtAfterChapter = cause === "caught" && this.grudge;
+        const penalty = caughtAfterChapter ? Math.round(Math.max(0, this.usdt - this.credited.usdt) * CHASE_GRUDGE.penalty) : 0;
+        this.usdt -= penalty;
+        if (caughtAfterChapter) setTimeout(() => this.grudgeSay("caught", 3600), 300);
         const score = this.score();
         this.submitRun();
         this.hub.friendHint(score);
@@ -975,19 +976,13 @@ class Game {
             tg.saveBest(score);
             setTimeout(() => this.audio.play("record"), 700);
         }
-        $("over-cause").textContent = cause === "caught" && this.grudge ? `${CHASERS[this.chaserKey()]?.name || "Инфоцыган"}: «${this.grudgeLine("caught")}»`
+        $("over-cause").textContent = cause === "caught" && this.grudge ? `${CHASERS[this.chaserKey()]?.name || CHASER.name}: «${this.grudgeLine("caught")}»`
             : cause === "caught" && this.sickDone && this.heroCfg?.sick ? this.heroCfg.sick.over
             : cause === "caught" && this.chaserKey() ? pick(this.chaserCfg().caught) : pick(DEATH_TEXT[cause]);
         $("over-new").hidden = !isBest;
         $("over-best").innerHTML = isBest ? "" : `Рекорд <b>${fmt(this.best)}</b>`;
         document.querySelector(".over-card").classList.toggle("is-best", isBest);
 
-        // поймала Мизулина «из принципа» — минус 20% USDT этого забега
-        if (cause === "caught" && this.grudge) {
-            const cut = Math.round((this.usdt - this.credited.usdt) * CHASE_GRUDGE.penalty);
-            this.usdt -= cut;
-            setTimeout(() => this.grudgeSay("caught", 3600), 300);
-        }
         // в кошелёк — то, что ещё не зачислено (после апелляции забег продолжается)
         const du = this.usdt - this.credited.usdt;
         this.credited = { usdt: this.usdt };
@@ -998,6 +993,7 @@ class Game {
         this.bossCalm = null;
         if (lostBoss) $("over-cause").textContent = `${lostBoss.name}: «${lostBoss.lose}»`;
         $("over-wallet").innerHTML = `В кошелёк <b>+${fmt(du)} золота</b> · всего ${fmt(this.profile.usdt)} золота`
+            + (penalty ? `<br>При поимке потеряно ${fmt(penalty)} золота` : "")
             + (this.cards.got ? `<br>Слитки <b>+${this.cards.got}</b> · всего ${this.profile.cards}` : "");
         $("over-cards").textContent = this.cards.got;
         const appeal = $("btn-appeal"), canAppeal = this.profile.usdt >= APPEAL_PRICE;
@@ -1189,10 +1185,14 @@ class Game {
 
     setupInput() {
         document.addEventListener("keydown", (e) => {
+            // В формах, разделах и диалогах ввод принадлежит интерфейсу, а не забегу под ним.
+            if (e.defaultPrevented || e.target.isContentEditable || e.target.closest?.("input, textarea, select, .modal, #learn-play, #view-learn")) return;
+            if (this.state === "storyroute" || (this.state === "menu" && (this.hub.current !== "run" || this.menuModal()))) return;
+            if ((this.state === "paused" && $("pause").hidden) || (this.state === "over" && $("over").hidden)) return;
             const k = e.code;
             if (e.repeat) return; // зажатая стрелка не должна перекидывать через полосы
             // Enter на кнопке нажимает саму кнопку — второй раз её действие не повторяем (было: «В меню» + старт)
-            if (k === "Enter" && e.target.closest?.("button")) return;
+            if ((k === "Enter" || k === "Space") && e.target.closest?.("button")) return;
             if (k === "ArrowLeft" || k === "KeyA") this.move(-1);
             else if (k === "ArrowRight" || k === "KeyD") this.move(1);
             else if (k === "ArrowUp" || k === "KeyW" || k === "Space") { e.preventDefault(); this.jump(); }
@@ -1277,10 +1277,6 @@ class Game {
             `Я поднял ${this.usdt} золота и набрал ${this.score()} очков в «Покорителе Московской Биржи» 🐀💸 Сможешь больше?`,
             LINKS.bot
         );
-        // пока в LINKS.course заглушка — кнопку не показываем, а не ведём в несуществующий канал
-        const course = LINKS.course && !/your_course_channel/.test(LINKS.course);
-        $("btn-course").hidden = !course;
-        $("btn-course").onclick = () => tg.open(LINKS.course);
         // иконки монет, летящих в счётчик (coinFx)
         this.flyPool = Array.from({ length: 8 }, () => {
             const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1291,7 +1287,7 @@ class Game {
         });
         // звук выключили — так и остаётся при следующем запуске
         let soundOff = false;
-        try { soundOff = localStorage.getItem("p2p_sound") === "off"; } catch {}
+        try { soundOff = localStorage.getItem("pmb_sound") === "off"; } catch {}
         if (soundOff) this.audio.setEnabled(false);
         const soundIcon = () => {
             $("btn-sound").classList.toggle("off", !this.audio.enabled);
@@ -1304,7 +1300,7 @@ class Game {
         $("btn-quirk").onclick = () => { if (this.boostTap()) this.useQuirk(); };
         $("btn-sound").onclick = () => {
             this.audio.setEnabled(!this.audio.enabled);
-            try { localStorage.setItem("p2p_sound", this.audio.enabled ? "on" : "off"); } catch {}
+            try { localStorage.setItem("pmb_sound", this.audio.enabled ? "on" : "off"); } catch {}
             soundIcon();
         };
         this.renderMenu();
@@ -1417,11 +1413,18 @@ class Game {
             this.frameMeter.reset();
             return;
         }
-        const still = this.state === "paused" || this.menuModal() || (this.state === "over" && !this.arrest && this.t - (this.overAt || 0) > 3);
+        const still = this.state === "paused" || this.state === "quiz" || this.state === "deal" || this.menuModal()
+            || (this.state === "over" && !this.arrest && this.t - (this.overAt || 0) > 3);
         if (still && this.stillDrawn) return;
         // Пауза и закрытая сцена обходятся без бесконечных пустых RAF.
         // Отложенную компиляцию моделей оставляем для живой сцены.
         if (!still) this.frameRequest = requestAnimationFrame(this.tick);
+        // Бой сам загружает модели и компилирует шейдеры под сплошной заставкой.
+        // Первый подготовленный кадр нужен сразу, до начала её затухания.
+        if (this.state === "fight" && this.fight?.phase === "load") {
+            this.clock.getDelta();
+            return;
+        }
         if (!still && this.world.warmQueue.length && now - (this.lastWarm || 0) > 400) this.warmUp();
         if (!still && !this.pacer.ready(now, this.frameBudget())) return;
         // шаг времени сглажен: таймер телефона «гуляет» на ±2–4 мс, и без сглаживания дорога едет рывками.
@@ -1465,7 +1468,7 @@ class Game {
         }
 
         if (this.state === "fight") { // бой на той же улице: дождь и NPC живут, улица стоит; камерой правит бой
-            this.world.update(dt, 0, this.t);
+            this.world.update(dt, 0, this.t, true);
             this.fight?.update(dt);
             this.updateFlies();
             this.render();
@@ -1486,7 +1489,10 @@ class Game {
             this.scene.fog.far = Math.min(this.baseFog, far - 4);
             this.camera.updateProjectionMatrix();
         }
-        if (this.state === "playing") this.step(dt);
+        if (this.state === "playing") {
+            this.step(dt);
+            if (this.state === "storyroute") return;
+        }
         else if (this.state === "bossintro" && this.runout) this.runoutStep(dt);
         else if (this.state === "over" && this.arrest) this.arrestStep(dt);
         else if (this.state === "menu") this.world.update(dt, 0, this.t); // в меню улица стоит: герой танцует на месте
@@ -1578,14 +1584,6 @@ class Game {
             target.lerp((v.focus3 ||= new THREE.Vector3()).set(this.x + a.side * 0.35, 0.5, -0.35), k);
         }
         cam.lookAt(target);
-        if (this.storyStage && this.state === "bossintro" && !this.storyCatch) { // общий план декораций главы, камера заходит плавно
-            this.storyStage.update(dt);
-            this.stageT = (this.stageT || 0) + dt;
-            const k = Math.min(1, this.stageT / 1.6), e = k * k * (3 - 2 * k), p = (v.stage1 ||= new THREE.Vector3()), l = (v.stage2 ||= new THREE.Vector3());
-            this.storyStage.shot(p, l);
-            cam.position.lerp(p, e);
-            cam.lookAt(target.lerp(l, e));
-        }
         this.phoneScene?.update(dt);
         this.chapterScene?.update(dt);
         this.introStage?.stage.update(dt); // полицейский продолжает жестикулировать, пока герой бежит мимо
@@ -1691,7 +1689,8 @@ class Game {
     // настройка: music | sfx | vibro (вкл/выкл) или quality (auto | high | medium | low)
     setSetting(key, value) {
         this.settings[key] = value;
-        try { localStorage.setItem("p2p_settings", JSON.stringify(this.settings)); } catch {}
+        if (key === "location") this.settings.districtChapter = this.story?.chapter || 0;
+        try { localStorage.setItem("pmb_settings", JSON.stringify(this.settings)); } catch {}
         this.applySettings();
         if (key === "perf") this.perf.toggle(!!value);
         if (key === "frameRate" || key === "quality") {
@@ -1836,9 +1835,13 @@ class Game {
     }
 
     // До 120 FPS в активной игре; меню и неподвижные экраны берегут батарею.
-    frameBudget() {
+    activeFrameRate() {
         const requested = this.frameRate();
-        const active = Math.min(requested, this.performanceFpsCap || requested);
+        return Math.min(requested, this.performanceFpsCap || requested);
+    }
+
+    frameBudget() {
+        const active = this.activeFrameRate();
         if (this.state === "fight" || this.state === "playing" || this.state === "countdown" || this.state === "bossintro" || (this.state === "storyintro" && (this.phoneScene || this.chapterScene))) return 1000 / active;
         if (this.state === "over" && this.t - this.overAt < 0.7) return 1000 / active;
         if (this.state === "over" && this.arrest && this.arrest.t < (this.arrest.scene ? CATCH_END + 1 : 2.8)) return 1000 / active;
@@ -1848,7 +1851,8 @@ class Game {
 
     // сцену целиком закрывает фон разделов («Герои», «Кейсы», «NS Store», «Главы») или экран открытия кейса
     sceneCovered() {
-        if (this.hub?.guide?.active) return true;
+        if (this.state === "storyroute" || this.hub?.guide?.active) return true;
+        if (this.state === "bossintro" && !$("boss-splash").hidden) return true;
         return this.state === "menu" && ((this.hub?.current && this.hub.current !== "run") || !$("case-open").hidden);
     }
 
@@ -1956,6 +1960,13 @@ class Game {
         return this.settings.location === "street" ? "street" : "winter";
     }
 
+    runLocation(story = this.story) {
+        if (!story?.chapter) return this.heroLocation(this.heroId);
+        const { districtChapter, location } = this.settings;
+        if (districtChapter === story.chapter && (location === "street" || location === "winter")) return location;
+        return CHAPTERS[story.chapter - 1].location;
+    }
+
     // Вид зимнего района (WINTER): свет, дымка, дальность и цвет кадра. Район и Нячанг свет ставят в setLocation и
     // applyLook — здесь им возвращаем только то, что зима меняет сверх них (сочность, контраст, виньетка, тонмаппинг)
     applyLocationLook() {
@@ -1994,7 +2005,7 @@ class Game {
         this.setLocation(this.heroLocation(id));
         this.world?.loadHeroChaser(CHARACTERS.find((c) => c.id === id)?.chaser); // Малахов за эксклюзивными героями
         this.syncRunMusic();
-        try { localStorage.setItem("p2p_hero", id); } catch {}
+        try { localStorage.setItem("pmb_hero", id); } catch {}
         for (const b of document.querySelectorAll(".hero")) b.classList.toggle("active", b.dataset.id === id);
         const cfg = CHARACTERS.find((c) => c.id === id);
         const air = (2 * BALANCE.jumpPower) / BALANCE.gravity;
@@ -2074,7 +2085,7 @@ class Game {
         const slowTo = slow && !sick ? 0.08 : Math.min(windSlow, ventSlow);
         this.slowK = (this.slowK ?? 1) + (slowTo - (this.slowK ?? 1)) * Math.min(1, dt * (slowTo < 1 ? 5 : 3));
         this.speed *= this.slowK;
-        if (this.slowmo !== slow) { this.slowmo = slow; document.body.classList.toggle("slowmo", slow); $("wq-hint").textContent = slow ? "Нажми ответ или свайпни к нему" : "Беги в правильный ответ"; }
+        if (this.slowmo !== slow) { this.slowmo = slow; document.body.classList.toggle("slowmo", slow); }
         const move = this.speed * dt;
         this.distance += move;
         const prevStep = Math.floor(this.phase / Math.PI);
@@ -2122,7 +2133,8 @@ class Game {
         else if (!quiet && this.distance - SPAWN_Z >= this.nextWallAt) this.questions ? this.spawnWall() : this.spawnArch();
         if (!quiet && this.distance - SPAWN_Z >= this.nextWindAt) this.spawnWind();
         if (!quiet && this.distance - SPAWN_Z >= this.nextVentAt) this.spawnVent();
-        this.watchBoss(dt, move);
+        this.watchStory();
+        if (this.state !== "playing") return;
         this.watchFreeBoss();
         this.world.update(dt, move, this.t);
         this.windMotion();
@@ -2308,17 +2320,16 @@ class Game {
     // бежит Мизулина (CHASER); пока не загрузилась — живой инспектор, а без него спрайт. Появилась модель лучше — меняем
     // кто гонится: свой преследователь героя (CHASERS — Малахов за Димой и Сашей Товарусом); сюжетная погоня — Мизулина
     chaserKey() {
-        if (this.storyCatch) return null; // захват перед боем главы 1 — Мизулина (дальше бой с ней)
         return CHARACTERS.find((c) => c.id === this.heroId)?.chaser || null;
     }
     // реплика погони «из принципа»: у своего преследователя (Малахов) — его, иначе Мизулины
     grudgeSay(kind, ms) {
         const own = CHASERS[this.chaserKey()]?.grudge, line = (own || CHASE_GRUDGE.lines)[kind];
-        this.speech(own ? this.chaserCfg(this.chaserKey()).name : "Инфоцыган", Array.isArray(line) ? pick(line) : line, ms);
+        this.speech(own ? this.chaserCfg(this.chaserKey()).name : CHASER.name, Array.isArray(line) ? pick(line) : line, ms);
     }
     grudgeLine(kind) { return (CHASERS[this.chaserKey()]?.grudge || CHASE_GRUDGE.lines)[kind]; }
     chaserCfg(key = this.chaserKey() ?? this.chaser?.userData.chaserKey ?? null) { // имя и реплики — по герою, даже пока модель грузится
-        return key && CHASERS[key] ? CHASERS[key] : { ...CHASER, name: "Инфоцыган", start: CHASER_LINES.start };
+        return key && CHASERS[key] ? CHASERS[key] : { ...CHASER, start: CHASER_LINES.start };
     }
 
     ensureChaser() {
@@ -2345,9 +2356,8 @@ class Game {
     storyChaseStep(dt) {
         const c = this.ensureChaser();
         if (!c.visible) { c.visible = true; c.position.set(this.x, 0, 8); c.userData.side = 1; }
-        const z = this.storyCatch ? 0.9 : 4.2;
-        c.position.z += (z - c.position.z) * Math.min(1, dt * (this.storyCatch ? 3 : 1.5));
-        c.position.x += (this.x + c.userData.side * (this.storyCatch ? 0.5 : 1.0) - c.position.x) * Math.min(1, dt * 4);
+        c.position.z += (4.2 - c.position.z) * Math.min(1, dt * 1.5);
+        c.position.x += (this.x + c.userData.side - c.position.x) * Math.min(1, dt * 4);
         if (c.userData.mixer) { c.rotation.y = Math.PI; c.userData.mixer.update(dt * Math.max(0.8, this.speed / 14)); }
     }
 
@@ -2435,20 +2445,19 @@ class Game {
             if (c.id === "dash") this.dashTo = this.distance + CARD_DASH.meters;
             got.push(c.name);
         }
-        if (got.length) this.hub.toast(`За Карты: ${got.join(", ")}`);
+        if (got.length) this.hub.toast(`Бусты за слитки · ${got.join(", ")}`);
     }
 
     cardFx(line, n = 1) {
         // сервер проверяет карту (забег этого игрока, не больше 2, не быстрее лимитов) и отвечает балансом —
         // его и показываем, чтобы баланс в игре не расходился с сервером (отказ — карта не засчитана)
-        if (this.perk.stink && Math.random() < 0.5) return void this.hub.toast("Девушка зажала нос: Карты не будет");
         if (this.cardRunId) prize.card(this.cardRunId).then((r) => {
             if (typeof r?.cards === "number") this.profile.setCards(r.cards);
             else if (r?.status === 403) this.profile.addCards(-1);
         });
         const chip = $("hud-cards").closest(".tk");
         chip.classList.remove("got"); void chip.offsetWidth; chip.classList.add("got");
-        this.hub.toast(`«${line}» · +1 Карта (${n} из ${CARDS.perRun} за забег)`);
+        this.hub.toast(`«${line}» · +1 слиток (${n} из ${CARDS.perRun} за забег)`);
         tg.haptic("success");
         const d = this.profile.data;
         if (!d.cardTold) { d.cardTold = true; this.profile.save(); setTimeout(() => this.state === "playing" && this.gorilla(CARDS.first, true, 3600), 1800); }
@@ -2473,7 +2482,7 @@ class Game {
         this.chaser.position.set(this.x, 0, 7);
         this.chaser.userData.side = this.lane === 2 ? -1 : 1;
         this.audio.play("whistle");
-        this.speech("Инфоцыган", sick.catchLine, 2600);
+        this.speech(CHASER.name, sick.catchLine, 2600);
     }
 
     sickCatchStep(dt) {
@@ -2642,7 +2651,7 @@ class Game {
         // «Ислам дует» ещё на дороге — стена позже: в порыве героя сносит с выбранной полосы. Раньше проверял только
         // порыв (и видел лишь уже стоящие стены), и стена, назначенная через 10–20 м после него, вставала прямо за Исламом
         if (this.wind) { this.nextWallAt += 40; return; }
-        const pend =this.questions && !this.afterSpawned && STORIES.find((x) => x.id === this.profile.data.afterPending && x.after);
+        const pend = this.questions && !this.afterSpawned && STORIES.find((x) => x.id === this.profile.data.afterPending && x.after);
         if (pend) { // 1.4 ещё не отвечена — первой стеной этого забега
             this.afterSpawned = true; // ставим один раз за забег
             const z = -(this.nextWallAt - this.distance);
@@ -2667,57 +2676,6 @@ class Game {
         this.nextRowZ = Math.min(this.nextRowZ, z - 36); // следующий ряд — не раньше чем через 36 м после стены
     }
 
-    // ---- босс главы ----------------------------------------------------------------------------
-    // Цель главы набрана (с учётом незачисленного в этом забеге) — тишина BOSS_FIGHT.calm метров, потом бой:
-    // босс стоит впереди лицом к герою и бросает препятствия на полосы (перед броском — красная полоса),
-    // на свободной полосе — козыри. Собрал cfg.need козырей — победа, глава засчитана. Поймали — босс ждёт.
-    watchBoss(dt, move) {
-        return this.watchStory(); // боссы глав выключены: один босс — Павел Инаков в бою 1 на 1 (старый код ниже не используется)
-        const p = this.profile;
-        if (!this.bossFight && !this.bossCalm && !this.bossTried) {
-            const ch = p.chapter();
-            const cfg = CHAPTER_BOSSES[ch.index];
-            const pending = ch.index < CHAPTERS.length && !ch.done && cfg;
-            const runEarned = this.usdt - this.credited.usdt;
-            const ready = pending && (this.bossPendingAtStart ? this.distance >= BOSS_FIGHT.waitAt : p.data.earned + runEarned >= ch.goal);
-            if (ready) {
-                this.bossCalm = { left: BOSS_FIGHT.calm, i: ch.index };
-                this.bossTried = true;
-                this.preloadBoss(cfg);
-                this.hub.toast(`${cfg.name} впереди. Готовься!`);
-            }
-        }
-        if (this.bossCalm) {
-            this.bossCalm.left -= move;
-            if (this.bossCalm.left <= 0 && !this.walls.length) this.startBossFight(this.bossCalm.i);
-            return;
-        }
-        const f = this.bossFight;
-        if (!f) return;
-        f.t += dt;
-        // босс держится впереди и переходит между полосами
-        if (f.model) {
-            f.sway += dt;
-            const tx = this.world.lanes[f.lane];
-            f.model.position.x += (tx - f.model.position.x) * Math.min(1, dt * 4);
-            f.model.position.z = -16;
-            f.model.userData.mixer?.update(dt);
-        }
-        for (const w of f.warns) {
-            w.t -= dt;
-            w.el.style.opacity = String(0.35 + 0.35 * Math.abs(Math.sin(w.t * 14)));
-            if (w.t <= 0) {
-                this.world.addObstacle(f.cfg.throw, w.lane, BOSS_FIGHT.throwZ);
-                w.el.remove();
-            }
-        }
-        f.warns = f.warns.filter((w) => w.t > 0);
-        // экзамен Инакова: по стене на каждую треть боя (если прошлая ещё стояла — догоняем)
-        if (f.cfg.final && this.questions && this.boss && this.boss.n < f.phase + 1 && !this.walls.length && f.t > 1.2) this.spawnExamWall();
-        if (this.walls.length) return; // пока стоит стена, босс не бросает
-        f.next -= dt;
-        if (f.next <= 0) this.bossThrow();
-    }
 
     preloadBoss(cfg) {
         this.bossModels ||= {};
@@ -2938,9 +2896,7 @@ class Game {
         this.nextRowZ = Math.min(this.nextRowZ, z - 16);
     }
 
-    // ---- сюжет v2.5: таблички главы (страх босса) → практика → «БОСС» → бой 1 на 1 -------------------
-    // Верный ответ засчитывается один раз (profile.data.quiz): +USDT главы и заряд против босса.
-    // Ошибка — реплика Гориллы с пояснением, без удара и без заряда; табличку можно пересдать в следующем забеге.
+    // Сюжет: вопросы в забеге, выбор пути и решение на остановке.
     // флаги наград с сервера: что уже выдано на этот Telegram ID; повтор неудавшихся по сети запросов
     async syncRewards() {
         if (!this.profile) return;
@@ -2964,24 +2920,28 @@ class Game {
         return s && this.profile.chapter().index >= (s.chapter || 1) - 1 ? s : null;
     }
 
-    // Тест: сразу в бой с боссом сюжета i — его глава открывается, после разгона — бой (для Мизулины без погони)
-    async testFight(i) {
-        const d = this.profile.data, st = STORIES[i];
-        d.story = i;
-        d.beaten = Math.max(0, (st.chapter || 1) - 1);
-        d.anketa ||= { test: "тест" };
-        this.profile.save();
-        this.renderMenu();
-        await this.start();
-        const run = this.runId;
-        setTimeout(() => { if (this.runId === run && this.state === "playing" && !this.storyOn) this.startStoryFight(); }, 1500);
+    // Карточки в настройках открывают отдельный просмотр без участия игрового профиля.
+    testFight(i) {
+        const st = STORIES[i];
+        if (!st || this.state !== "menu") return;
+        this.state = "storyroute";
+        const exit = () => {
+            if (this.state !== "storyroute") return;
+            this.closeStoryRoute();
+            this.state = "menu";
+            this.show("menu");
+            if (this.hub.current !== "settings") this.hub.tab("settings");
+            else tg.backButton(() => this.hub.back());
+            $("view-settings").querySelector(`[data-fight="${i}"]`)?.focus({ preventScroll: true });
+        };
+        this.disposeStoryRoute = showStoryRoute(this, st.id, exit, { preview: true, onExit: exit });
     }
 
     // «Пройти всё заново»: сюжет, главы, таблички, анкета, значки и награды боссов — с начала; кошелёк остаётся
     resetStory() {
         const d = this.profile.data;
         Object.assign(d, { story: 0, beaten: 0, earned: 0, quiz: {}, mizBeaten: false, bossPaid: {}, badges: {}, exam: false });
-        for (const k of ["anketa", "place", "left"]) delete d[k];
+        for (const k of ["storyBoss", "storyRouteDraft", "storyRoutes", "afterPending", "anketa", "anketaOpen", "place", "left"]) delete d[k];
         delete d.storyIntros;
         delete d.phoneSceneSeen;
         delete d.chapterScenes;
@@ -2995,7 +2955,7 @@ class Game {
         if (!s || this.story) return null;
         const need = Math.max(0, CHAPTERS[(s.chapter || 1) - 2]?.goal - this.profile.data.earned) || 0;
         const name = FIGHTERS[s.opponent].name;
-        return { s, name, need, text: `Следующий босс — ${name}, глава ${s.chapter}. Заработай ещё ${fmt(need)} золота за забеги — очки не в счёт.` };
+        return { s, name, need, text: `Дальше — глава ${s.chapter}, «${CHAPTERS[s.chapter - 1].name}». Заработай ещё ${fmt(need)} золота за забеги — очки не в счёт.` };
     }
 
     // Мизулина побеждена — дальше бегает «из принципа»
@@ -3028,6 +2988,9 @@ class Game {
     // ответ на табличку главы: ok — верно; null — проскочил мимо
     storyAnswer(q, ok, s = this.story) {
         const d = this.profile.data;
+        // У кордона расчёт читают, пока дорога уже свободна. Реплики погони его не перебивают.
+        const reviewAtCordon = s.chapter === 2 && q === s.questions.at(-1) && ok !== null;
+        if (reviewAtCordon) this.cordonReview = { text: q.explain, correct: ok };
         if (q === s.after && ok && d.afterPending === s.id) { delete d.afterPending; this.profile.save(); } // 1.4 висит до верного ответа
         if (ok) {
             this.storyOk++;
@@ -3041,14 +3004,15 @@ class Game {
                 this.profile.save();
             }
             const n = this.charges(s), post = q === s.after;
-            this.hub.toast(q === s.practice ? "Верно! Теперь — в бой" : first && post ? `Верно! +${fmt(s.answerUsdt)} золота` : first ? `Верно! +${fmt(s.answerUsdt)} золота · заряд ${n}/${s.questions.length} против: ${FIGHTERS[s.opponent].name}`
+            this.hub.toast(q === s.practice ? "Верно! Впереди выбор маршрута" : first && post ? `Бонус главы ${s.chapter} · +${fmt(s.answerUsdt)} золота` : first ? `Верно! +${fmt(s.answerUsdt)} золота · ${n} из ${s.questions.length} верных ответов`
                 : "Верно! Уже засчитано — это тренировка");
-            if (q.ok) this.gorilla(q.ok, true);
+            if (!reviewAtCordon && (q.explain || q.ok)) this.gorilla(q.explain || q.ok, true);
             if (q.line) setTimeout(() => this.speech(q.line[0], q.line[1], 2800, false, FIGHTERS.pavel.portrait), 1200);
             this.audio.play("boost");
             tg.haptic("success");
         } else {
-            this.gorilla(ok === null ? "Табличку пропустил — заряд не начислен. В следующем забеге она снова будет." : q.err);
+            if (ok === false) this.hub.toast(`Верный ответ — ${q.a?.[0] ?? q.input}`);
+            if (!reviewAtCordon) this.gorilla(ok === null ? (q === s.after ? "Пропустил вопрос у станции. Попробуй ещё раз в следующем забеге." : "Табличка пропущена. За этот ответ — 0 золота.") : (q.explain || q.err));
             tg.haptic("error");
         }
     }
@@ -3098,7 +3062,7 @@ class Game {
         el.classList.remove("out");
         $("g-text").textContent = text;
         $("g-who").textContent = who;
-        const kind = who === "Горилла" ? "gorilla" : who === "Инфоцыган" || who === CHASERS.malakhov.name ? "miz" : "hero"; // преследователи — в одном стиле
+        const kind = who === "Горилла" ? "gorilla" : who === CHASER.name || who === CHASERS.malakhov.name ? "miz" : "hero"; // преследователи — в одном стиле
         el.dataset.who = kind;
         // лицо: Мизулина — её портрет, герой — портрет выбранного героя
         const own = Object.values(CHASERS).find((c) => c.name === who); // свой преследователь (Малахов) — его портрет
@@ -3147,21 +3111,13 @@ class Game {
         if (!s || this.storyOn || this.state !== "playing" || this.flight) return;
         if (this.pendingInput && this.distance >= this.pendingInput.at - 12) return this.openInput(this.pendingInput.q);
         const ready = this.questions ? this.storyQ >= this.storyList(s).length && !this.walls.length && !this.pendingInput : this.distance >= (s.noqDistance || 450);
-        if (ready && s.hint && !this.hintSaid) { this.hintSaid = true; this.gorilla(s.hint, false, 2600); this.storyWaitT = performance.now() + 2600; return; } // намёк «Горилла = Павел»
-        if (ready && this.storyWaitT && performance.now() < this.storyWaitT) return;
-        if (ready) this.showStoryStage(s);
+        if (ready) this.enterStoryRoute(s);
     }
-
-    // сцена «Маска»: Горилла снимает голову и под ней Павел. Если бежишь за самого Гориллу или Павла, разоблачать некого
-    storyMask(s) { return !!s.mask && this.heroId !== "gorilla" && this.heroId !== "pavel"; }
-    heroShort() { const c = CHARACTERS.find((h) => h.id === this.heroId); return c?.name.split(" ")[0]; }
-
     // декорации вступления главы едут вместе с улицей, пока не останутся за спиной
     adoptIntroStage(stage, release) { this.dropIntroStage(); this.introStage = { stage, release }; }
     dropIntroStage() { this.introStage?.release(); this.introStage = null; }
 
     dropStage() {
-        this.storyStage?.dispose(); this.storyStage = null;
         for (const o of this.stageHidden || []) o.visible = true;
         this.stageHidden = null;
     }
@@ -3179,115 +3135,34 @@ class Game {
         for (const o of this.stageHidden) o.visible = false;
     }
 
-    // Перед боссом герой сбегает на нет прямо к декорациям главы (они едут вместе с улицей и встают чуть впереди),
-    // камера плавно отъезжает на общий план, потом Мизулина ловит или затемнение к заставке босса
-    // В начале забега главы: декорации грузятся и скрыто прогреваются (шейдеры, текстуры), пока игрок на отсчёте
-    prepareStage(id) {
-        if (this.preStage?.chapter === id) return this.preStage.warmed;
-        this.preStage?.dispose();
-        const stage = this.preStage = new StoryStage(this.scene, id, 0, undefined, -40);
-        stage.root.visible = false;
-        stage.warmed = new Promise((done) => {
-            const warm = () => {
-                if (this.preStage !== stage) return done();
-                if (!stage.ready) return void setTimeout(warm, 500);
-                stage.root.visible = true;
-                this.renderer.compile(this.scene, this.camera);
-                this.initTextures(stage.root);
-                if (this.preStage === stage) stage.root.visible = false;
-                done();
-            };
-            warm();
-        });
-        return stage.warmed;
-    }
-
-    async showStoryStage(s) {
-        this.profile.data.storyBoss = s.id; // дошёл до босса: вышел из игры — продолжит с него, а не с начала главы
-        this.profile.save();
-        const run = this.runId;
+    enterStoryRoute(s) {
+        if (!s?.chapter || this.state === "storyroute" || this.profile.data.story !== s.chapter - 1) return;
+        const arriving = this.state === "playing";
+        if (!arriving && s.chapter === 2) this.cordonReview = { text: s.questions.at(-1).explain };
         this.storyOn = true;
-        this.state = "bossintro";
-        const z = -(this.speed * RUNOUT_TIME * 0.5 + 8);
-        this.world.clear(); // на дороге пусто: монеты сквозь героя и бак перед камерой портили кадр (бой всё равно чистит улицу)
-        // декорации готовы заранее (prepareStage) — появляются без рывка; нет — собираем сейчас
-        const stage = this.preStage?.chapter === s.id ? this.preStage : new StoryStage(this.scene, s.id, this.x, undefined, z);
-        if (stage !== this.preStage) this.preStage?.dispose();
-        this.preStage = null;
-        stage.place(z);
-        this.storyStage = stage;
-        this.stageT = 0;
-        this.runout = { t: 0, speed: this.speed };
-        const lines = {
-            1: "Станция «Биржа». Инфоцыган уже рядом.",
-            2: "Маржин-колл на пути. Время проверить расчёт.",
-            3: "Последний отрезок позади. Павел ждёт тебя на экзамене.",
-        };
-        this.gorilla(lines[s.id], true, 1500);
-        const heroLine = STORY_HERO_LINES[this.heroId]?.[s.id - 1];
-        const gone = () => this.runId !== run || this.state !== "bossintro";
-        await wait(RUNOUT_TIME * 800); // сцена почти приехала, а камера ещё за спиной: подмены не видно
-        if (!gone() && this.storyStage === stage) this.clearStageSidewalk(stage);
-        await wait(RUNOUT_TIME * 200);
-        this.runout = null;
-        if (!gone() && heroLine) this.speech(CHARACTERS.find((h) => h.id === this.heroId)?.name || "", heroLine, 1500);
-        await wait(2000);
-        if (gone()) { if (this.storyStage === stage) this.dropStage(); return; }
-        if (s.chase && this.questions && !this.profile.data.mizBeaten) return this.catchScene();
-        $("fade").classList.add("on");
-        await wait(550);
-        if (this.storyStage === stage) this.dropStage();
-        if (gone()) { $("fade").classList.remove("on"); return; }
-        this.startStoryFight(true);
-        setTimeout(() => $("fade").classList.remove("on"), 120);
-    }
-
-    // Глава 1: догнала по сценарию — хватает за шиворот, затемнение, арена
-    async catchScene() {
-        const s = this.story, run = this.runId;
-        this.storyOn = true;
-        this.storyCatch = true;
-        this.state = "bossintro";
-        const c = this.ensureChaser();
-        c.visible = true;
-        // Спиди останавливается (поза idle), Мизулина подбегает вплотную и хватает — её анимацию крутим сами, пока идёт ролик
-        const mixer = c.userData.mixer, anims = this.world.chaserModel?.gltf.animations || [];
-        let last = performance.now(), live = true;
-        const tick = () => {
-            if (!live) return;
-            const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
-            last = now;
-            c.position.z += (0.95 - c.position.z) * Math.min(1, dt * 5);
-            c.position.x += (this.x + 0.35 - c.position.x) * Math.min(1, dt * 5);
-            c.rotation.y = Math.PI;
-            mixer?.update(dt);
-            requestAnimationFrame(tick);
-        };
-        tick();
-        await wait(800);
-        if (this.runId !== run) { live = false; return; }
-        const cast = anims.find((x) => x.name === CHASER.arrest);
-        if (cast && mixer) { // плавно из бега в захват: мгновенная смена клипа выглядела рывком
-            const a = mixer.clipAction(cast), was = anims.find((x) => x.name === CHASER.run);
-            a.reset().setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play();
-            if (was) a.crossFadeFrom(mixer.clipAction(was), 0.2, false);
+        this.state = "storyroute";
+        this.profile.data.storyBoss = s.id;
+        if (arriving) {
+            const earned = this.usdt - this.credited.usdt;
+            this.credited.usdt = this.usdt;
+            if (earned) this.profile.earn(earned);
+            this.submitRun();
         }
-        this.audio.play("whistle");
-        tg.haptic("heavy");
-        this.kick(0.3, 6);
-        this.speech("Инфоцыган", s.catchLine, 1900);
-        await wait(1500);
-        $("fade").classList.add("on");
-        await wait(600);
-        live = false;
-        this.dropStage();
-        const runClip = anims.find((x) => x.name === CHASER.run);
-        if (mixer && runClip) { mixer.stopAllAction(); mixer.clipAction(runClip).play(); }
-        c.visible = false;
-        this.storyCatch = false;
-        this.startStoryFight(true);
-        setTimeout(() => $("fade").classList.remove("on"), 150);
-        if (s.heroLine) setTimeout(() => this.state === "bossintro" && this.speech(FIGHTERS[heroFighter(this.heroId)].name, s.heroLine, 2400), 1900);
+        this.profile.save();
+        this.dropIntroStage();
+        clearTimeout(this.gorillaT);
+        for (const id of ["gorilla", "toast", "mode", "daily", "wall-q"]) $(id).hidden = true;
+        document.body.classList.remove("slowmo", "hurt");
+        this.audio.music("menu");
+        tg.guardClose(false);
+        this.disposeStoryRoute = showStoryRoute(this, s.id, result => {
+            if (!this.menuFade && this.state === "storyroute" && this.profile.data.storyBoss === s.id) this.completeStoryRoute(s, result);
+        });
+    }
+
+    closeStoryRoute() {
+        this.disposeStoryRoute?.();
+        this.disposeStoryRoute = null;
     }
 
     // перед заставкой босса герой не встаёт как вкопанный: улица и шаг плавно гаснут, сверху — затемнение
@@ -3297,7 +3172,6 @@ class Game {
         const k = Math.min(1, r.t / RUNOUT_TIME);
         this.speed = r.speed * (1 - k * k * (3 - 2 * k));
         this.world.update(dt, this.speed * dt, this.t);
-        this.storyStage?.moveBy(this.speed * dt);
         this.phase += dt * this.speed * 0.95;
         if (this.slideLeft > 0) this.slideLeft -= dt;
         if (this.jumping) { // прыгнул в последний момент — приземляем, иначе завис бы в воздухе
@@ -3326,13 +3200,15 @@ class Game {
         $("fb-ph").style.backgroundImage = `url(${opp.portrait})`;
         $("fb-label").textContent = label;
         $("fb-title").textContent = title;
-        $("fb-text").textContent = text;
+        const message = document.createTextNode(text);
+        $("fb-text").replaceChildren(message);
         const close = (fn) => () => { $("free-boss").hidden = true; fn(); };
         $("btn-fb-yes").textContent = yes;
         $("btn-fb-no").textContent = no;
         $("btn-fb-yes").onclick = close(onYes);
         $("btn-fb-no").onclick = close(onNo);
         $("free-boss").hidden = false;
+        return message;
     }
 
     // Итог боя свободного забега: забег окончен, глава и награды сюжета не меняются
@@ -3348,18 +3224,21 @@ class Game {
         const show = (text) => this.freeBossModal(opp, win ? `${opp.name} ${opp.she ? "повержена" : "повержен"}!` : `${opp.name} ${opp.she ? "победила" : "победил"}`,
             win ? "Победа" : "Поражение", text, "Новый забег", () => this.start(), "В меню", () => {});
         if (!win) return show(`«${opp.lines.lose}» Собранное золото осталось у тебя.`);
+        const message = show("Победа засчитана. Проверяем награду за бой…");
         metaApi.bossWin(runId).then((r) => {
-            if (r?.meta) { this.hub.meta = r.meta; this.hub.render(); }
-            show(r?.nss ? `+${r.nss} NSS за победу.` : "Победа засчитана, но NSS на сегодня уже не начисляются: дневной лимит исчерпан.");
-        }).catch(() => show("Победа есть, но сервер не ответил: NSS не начислены."));
+            if (r?.meta) { this.hub.meta = r.meta; if (this.state === "menu") this.hub.render(); }
+            if (r?.status !== 200) message.textContent = "Бой выигран. Размер награды подтвердить не удалось.";
+            else message.textContent = r.nss ? `+${r.nss} NSS за победу.` : "Бой выигран. Дополнительных NSS за этот бой нет.";
+        }).catch(() => { message.textContent = "Бой выигран. Размер награды подтвердить не удалось."; });
     }
 
     async startStoryFight(afterCatch) {
-        const s = this.story, opp = FIGHTERS[s.opponent], run = this.runId;
+        const s = this.freeBoss;
+        if (!s) return;
+        const opp = FIGHTERS[s.opponent], run = this.runId;
         // ушли в меню (или начали новый забег), пока шла заставка, — бой не начинаем
         const gone = () => this.runId !== run || this.state !== "bossintro";
         for (const id of [heroFighter(this.heroId), s.opponent]) preloadModel(FIGHTERS[id]?.model); // если ещё не скачаны — пока идёт заставка
-        if ((s.exam || this.storyMask(s)) && MASK_SCENE.on) preloadModel(MASK_SCENE.model);
         this.storyOn = true;
         this.state = "bossintro";
         tg.haptic("heavy");
@@ -3387,7 +3266,6 @@ class Game {
         splash.hidden = false;
         $("hud").hidden = true;
         setTimeout(() => this.audio.play("crash"), 560); // удар «VS»
-        if (s.before?.gorilla && !((s.exam || this.storyMask(s)) && MASK_SCENE.on)) setTimeout(() => this.state === "bossintro" && this.gorilla(s.before.gorilla, true, 3200), 1300);
         await wait(2400);
         if (gone()) { splash.hidden = true; return; }
         this.showFightLoad(hero, opp, s);
@@ -3404,17 +3282,14 @@ class Game {
         this.stumble = 0;
         this.rat.visible = false;
         for (const id of ["wall-q", "wind-q", "wind-hint", "mode"]) if ($(id)) $(id).hidden = true; // и окно «Режим забега» — не поверх боя
-        const n = (this.questions ? this.charges(s) : 0) + (s.learn && this.profile.data.learn?.done?.[s.learn] ? LEARN.armor : 0); // + мини-игра главы в «Тренажёре»
-        this.state = "fight";
-        this.frameMeter.reset(); // замер кадров боя — с нуля, без хвоста забега
-        this.clock.getDelta();
-        // экзамен Инакова: вопросы перемешаны (пересдача — в другом порядке), заряды убирают неверные варианты
-        const exam = s.exam ? { ...EXAM, list: [...EXAM.list].sort(() => Math.random() - 0.5), charges: n, i: 0, ok: 0, bad: 0, streak: 0, wait: 0, q: null } : null;
-        // заряды главы: +5% HP за каждый, с трёх — супер на 30% со старта
         try {
-            this.fight = new Fight(this, { hero: heroFighter(this.heroId), opponent: s.opponent, exam, mask: this.storyMask(s),
-                bonus: exam ? {} : { hp: Math.min(30, Math.round(FIGHTERS.mouse.hp * CHARGES.hp * n)), super: n >= CHARGES.fullAt ? FIGHT.superMax * CHARGES.super : 0 },
-                onEnd: (win) => this.endStoryFight(win) });
+            const { Fight } = await import("./fight.js");
+            if (gone() || this.freeBoss !== s) return;
+            this.state = "fight";
+            this.frameMeter.reset();
+            this.clock.getDelta();
+            this.fight = new Fight(this, { hero: heroFighter(this.heroId), opponent: s.opponent,
+                onEnd: win => this.endStoryFight(win) });
         } catch (e) { // бой не собрался (битая модель, нет WebGL-ресурсов) — не оставляем игрока на пустой улице без HUD
             console.error("[fight] не запустился", e);
             this.fight?.dispose?.();
@@ -3475,57 +3350,54 @@ class Game {
         this.profile.save();
     }
 
-    // анкета Гориллы (доход, опыт, капитал, цель) — после победы над Мизулиной, а не до первого забега: к этому
-    // моменту игрок уже втянулся, а Горилла встретил его лично. Не заполнена — спросит, потом then
+    // Знакомство после главы игрок открывает отдельной кнопкой.
     askAnketa(then) {
         const d = this.profile.data;
-        if (this.questions && (!d.anketa || d.anketaOpen)) return this.showAnketa(GORILLA.anketa, then, "Знакомство");
+        if (this.questions && (!d.anketa || d.anketaOpen)) return this.showAnketa(GORILLA.anketa, then, "Знакомство", "Пропустить и начать главу");
         then?.();
     }
 
     async endStoryFight(win) {
+        const s = this.freeBoss;
+        if (!s) return;
         this.submitRun();
-        const s = this.story;
         this.fight = null;
         this.rat.visible = true;
         const du = this.usdt - this.credited.usdt; // заработанное в забеге — в кошелёк в любом случае
         this.credited = { usdt: this.usdt };
         if (du) this.profile.earn(du);
         tg.guardClose(false);
-        if (s.free) return this.endFreeBoss(win, s);
-        if (!win) { // проиграл — реванш сразу: storyBoss остаётся, следующий старт идёт прямо в бой, без табличек
-            this.profile.data.storyBoss = s.id;
-            this.profile.save();
-            this.state = "menu";
-            this.audio.music("menu");
-            this.resetRun();
-            this.renderMenu();
-            this.show("menu");
-            const opp = FIGHTERS[s.opponent];
-            $("sl-title").textContent = `${opp.name} ${opp.she ? "победила" : "победил"}`; // «Мизулина победила», «Полиция победила»
-            $("sl-text").textContent = s.exam ? `«${opp.lines.lose}» Пересдача — сразу, вопросы перемешаются.`
-                : `«${opp.lines.lose}» Реванш — сразу в бой, таблички заново проходить не нужно.${this.charges(s) ? ` Заряды (${this.charges(s)}) остаются.` : ""}`;
-            $("btn-sl-again").textContent = s.exam ? "Пересдать" : "Реванш";
-            $("sl-ph").style.backgroundImage = `url(${opp.portrait})`;
-            $("btn-sl-again").onclick = () => { $("story-lose").hidden = true; this.start(); };
-            $("btn-sl-menu").onclick = () => ($("story-lose").hidden = true);
-            $("story-lose").hidden = false;
-            return;
-        }
+        return this.endFreeBoss(win, s);
+    }
+
+    async completeStoryRoute(s, result) {
         const d = this.profile.data;
-        d.storyBoss = null; // бой выигран: дальше следующая глава
-        d.story = (d.story || 0) + 1;
+        const branch = STORY_ROUTES[s.id]?.routes.find(option => option.id === result?.route);
+        const choice = branch?.choices.find(option => option.id === result?.outcome);
+        if (!choice?.success || this.state !== "storyroute" || d.story !== s.chapter - 1) return;
+        this.closeStoryRoute();
+        (d.storyRoutes ||= {})[s.id] = { route: branch.id, outcome: choice.id };
+        delete d.storyRouteDraft;
+        d.storyBoss = null;
+        d.story = s.chapter;
         if (s.final) d.exam = true;
         if (CHAPTERS[this.profile.chapter().index]?.boss === s.opponent) this.profile.beatBoss(); // глава босса засчитана
         const paid = (d.bossPaid ||= {})[s.id]; // награда за босса — только за первую победу
-        prize.event(`boss:${s.opponent}`);
+        const bossEvent = prize.event(`boss:${s.opponent}`);
+        let bossReward;
         if (!paid) {
             d.bossPaid[s.id] = 1;
             if (prize.online) { // сумму и «уже выдано» решает сервер: переустановка/чистка профиля не даст второй раз
-                prize.reward(`boss:${s.id}`).then((r) => { if (r.granted) this.profile.gift(r.amount); else if (r.status !== 200) this.profile.gift(s.reward.usdt); this.storyReward(r); }); // сервер не ответил — начисляем сами
+                bossReward = prize.reward(`boss:${s.id}`);
+                bossReward.then((r) => {
+                    if (r.granted) this.profile.gift(r.amount);
+                    else if (r.status !== 200) this.profile.gift(s.reward.usdt);
+                    this.storyReward(r);
+                });
             } else { this.profile.gift(s.reward.usdt); if (s.final) this.storyReward(metaApi.localStory()); }
         }
         if (s.badge) (d.badges ||= {})[s.badge] = 1;
+        if (s.after && !d.quiz?.[s.after.id]) d.afterPending = s.id;
         if (s.chase) d.mizBeaten = true;
         this.profile.save();
         tg.haptic("success");
@@ -3536,51 +3408,23 @@ class Game {
         this.state = "menu";
         this.renderMenu();
         this.show("menu");
-        if (s.final) return this.showPrefinal();
+        if (s.final) return this.showFinal(Promise.all([bossEvent, bossReward]));
         $("sw-ph").style.backgroundImage = `url(${FIGHTERS[s.opponent].portrait})`;
         $("sw-label").textContent = `${s.name} пройдена`;
-        // род по бойцу: «Полиция повержена», «Мизулина повержена», «Павел Инаков повержен» (FIGHTERS[].she)
-        $("sw-title").textContent = `${FIGHTERS[s.opponent].name} ${FIGHTERS[s.opponent].she ? "повержена" : "повержен"}!`;
-        $("sw-text").textContent = `${s.id === 1 ? (this.questions && (!d.anketa || d.anketaOpen) ? "Горилла: «Станция твоя. Расскажи о себе — разберём твой старт, и в ночной город»." : "Горилла: «Станция твоя. Дальше ночной город — держи голову холодной».") : "Горилла: «Проверка позади. Впереди штаб и экзамен у Павла Инакова»."}${paid ? "" : ` Награда: +${fmt(s.reward.usdt)} игрового золота.`}`;
+        $("sw-title").textContent = branch.label;
+        $("sw-text").textContent = choice.outcome + (paid ? "" : ` Награда за главу: +${fmt(s.reward.usdt)} золота.`);
         const next = STORIES[this.profile.data.story];
         $("sw-next").textContent = next ? `${next.name}: ${next.title}` : "";
-        $("sw-next-text").textContent = next ? `${next.fear}. Верные ответы дадут преимущество в бою.` : "";
-        $("btn-razbor").textContent = "Следующая глава →";
-        $("btn-razbor").onclick = () => { $("story-win").hidden = true; this.askAnketa(() => this.start()); };
-        $("btn-sw-menu").onclick = () => { $("story-win").hidden = true; this.askAnketa(); };
+        $("sw-next-text").textContent = next ? `${next.fear}. Пройди маршрут и выбери, как поступить.` : "";
+        $("btn-razbor").textContent = `Начать главу ${next.chapter}`;
+        $("btn-razbor").onclick = () => { $("story-win").hidden = true; this.start(); };
+        const meet = $("btn-sw-meet");
+        meet.hidden = !!d.anketa && !d.anketaOpen;
+        meet.onclick = () => { $("story-win").hidden = true; this.askAnketa(() => this.start()); };
+        $("btn-sw-menu").onclick = () => { $("story-win").hidden = true; };
         $("story-win").hidden = false;
     }
 
-    // Глава 1: после K.O. Мизулины забег продолжается — табличка 1.4, дальше таблички следующей главы, Мизулина «из принципа»
-    async resumeAfterFight(s, paid) {
-        this.rat.visible = true;
-        this.storyOn = false;
-        this.storyQ = 0;
-        this.walls = [];
-        this.show("hud");
-        this.hub.toast(`${s.badge ? `Значок «${s.badge}»` : "Победа"}${paid ? "" : ` · +${fmt(s.reward.usdt)} золота`}`);
-        this.gorilla(s.afterKo, true, 3000);
-        if (s.afterLead) setTimeout(() => this.state === "playing" && this.gorilla(s.afterLead, false, 3600), 5200);
-        this.profile.data.afterPending = s.id; // 1.4 висит, пока не ответишь (обрыв забега — встанет в следующем)
-        this.profile.save();
-        // табличка 1.4 — первой, следом таблички новой главы
-        this.spawnAfterWall(s, -70);
-        this.afterSpawned = true;
-        this.nextWallAt = this.distance + 70 + this.wallGap(WALLS.every[0]);
-        this.state = "countdown";
-        const run = this.runId, cd = $("countdown");
-        cd.hidden = false;
-        for (const n of ["3", "2", "1"]) {
-            cd.textContent = n; cd.classList.remove("pop"); void cd.offsetWidth; cd.classList.add("pop");
-            this.audio.play("count");
-            await wait(600);
-            if (this.runId !== run) { cd.hidden = true; return; }
-        }
-        cd.hidden = true;
-        this.audio.music("run");
-        this.state = "playing";
-        this.clock.getDelta();
-    }
 
     // табличка «после боя» (1.4): ставится сразу после победы, а если забег оборвался до ответа — первой в следующем
     spawnAfterWall(s, z) {
@@ -3593,7 +3437,6 @@ class Game {
         this.nextRowZ = Math.min(this.nextRowZ, z - 36);
     }
 
-    // Горилла перед финалом: любой ответ ведёт к финальному экрану
     // сюжет пройден: NSS начисляет сервер, один раз
     storyReward(r) {
         if (!r?.meta) return;
@@ -3602,50 +3445,79 @@ class Game {
         this.hub.render();
     }
 
-    showPrefinal() {
-        const pf = GORILLA.prefinal;
-        this.showAnketa([{ id: "reward", ...pf }], () => this.showFinal(), "Финал");
-    }
-
     // Финал: первая сотня получает по 10 золота за созвон. Место выдаёт сервер (LINKS.top100), без него — без номера
-    async showFinal() {
-        const d = this.profile.data;
-        let soldOut = false;
-        if (!d.place && prize.online) { // место выдаёт /api/prize по подписанному initData и цепочке run→boss
-            const r = await Promise.race([prize.claim().catch(() => ({})), wait(5000).then(() => ({}))]) || {}; // сервер завис — финал всё равно открывается
-            if (r.place > 0) { d.place = r.place; d.left = r.left; this.profile.save(); }
-            soldOut = Boolean(r.soldOut);
-        }
-        const full = soldOut || (d.place && d.place > GORILLA.top);
+    async showFinal(victoryRecorded) {
+        const badge = $("fn-ph").querySelector("b"), note = $("fn-text");
+        const showPrize = (soldOut = false) => {
+            const { place, left } = this.profile.data;
+            badge.hidden = !place || place > GORILLA.top || soldOut;
+            if (!badge.hidden) {
+                note.textContent = GORILLA.final.replace("{place}", place) + (left != null ? ` Осталось мест ${left} из ${GORILLA.top}.` : "");
+            } else if (soldOut || place > GORILLA.top) {
+                note.textContent = "Все призовые места заняты. Ты можешь записаться на разбор или начать забег на рекорд.";
+            } else {
+                note.textContent = "Теперь можно выбрать район и бежать на рекорд. Место в первой сотне можно уточнить у менеджера.";
+            }
+        };
+        const claimNeeded = !this.profile.data.place && prize.online;
         $("fn-ph").style.backgroundImage = `url(${FIGHTERS.pavel.portrait})`;
-        $("fn-ph").querySelector("b").hidden = full || !d.place; // плашка «10 золота» — только с подтверждённым местом
-        $("fn-title").textContent = "Ты прошёл Воронку до конца";
-        // «ты в первой сотне, тебе положены 10 золота» — только с местом от сервера. Сервер не ответил (5 с), недоступен
-        // или игра не из Telegram — места нет, и обещать приз нельзя: раньше его так получал каждый, кто дошёл до финала
-        $("fn-text").textContent = full ? "Сотня призов разобрана, но созвон с менеджером остаётся за тобой: бесплатный разбор твоей ситуации."
-            : !d.place ? "Созвонись с менеджером: он проверит, попал ли ты в первую сотню (10 золота), и разберёт твой старт."
-            : GORILLA.final.replace(", место №{place}", d.place ? `, место №${d.place}` : "").replace(" Осталось мест: {left}/100", d.left != null ? ` Осталось мест: ${d.left}/${GORILLA.top}` : "");
+        $("fn-title").textContent = "Три главы пройдены";
+        showPrize();
+        if (claimNeeded) note.textContent = "Свободные забеги открыты. Проверяем твоё место в первой сотне…";
         $("btn-fn").textContent = "Записаться на созвон";
-        $("btn-fn").onclick = () => this.hub.razbor(`Прошёл Воронку до конца${d.place ? `, место №${d.place}` : ""}.`);
+        $("btn-fn").onclick = () => {
+            const place = this.profile.data.place;
+            this.hub.razbor(`Прошёл три главы «Покорителя Московской Биржи»${place ? `, место №${place}` : ""}.`);
+        };
         // сюжет пройден навсегда: дальше в меню только забег на рекорд
         $("btn-fn-menu").onclick = () => { $("final").hidden = true; this.renderMenu(); };
         $("final").hidden = false;
+        if (!claimNeeded) return;
+        const fallback = setTimeout(() => { if (!$("final").hidden) showPrize(); }, 5000);
+        await victoryRecorded; // место зависит от обеих записей — события победы и награды финального босса
+        const result = await prize.claim().catch(() => null);
+        clearTimeout(fallback);
+        if (!this.storyDone) return;
+        if (result?.place > 0) {
+            this.profile.data.place = result.place;
+            this.profile.data.left = result.left;
+            this.profile.save();
+        }
+        if (!$("final").hidden) showPrize(result?.soldOut);
     }
 
     // Анкета Гориллы: вопросы по одному, ответы — в profile.data.anketa (уходят менеджеру в сообщении)
-    showAnketa(list, then, title = "Анкета") {
+    showAnketa(list, then, title = "Анкета", skipLabel = "Вернуться к заданиям") {
         const d = this.profile.data, box = $("ak-a");
         const main = list === GORILLA.anketa;
+        const skip = $("btn-ak-skip");
+        let nextQuestion;
+        const close = completed => {
+            if ($("anketa").hidden) return;
+            clearTimeout(nextQuestion);
+            delete box.dataset.busy;
+            $("anketa").hidden = true;
+            if (completed && main) {
+                d.anketaOpen = false;
+                this.profile.save();
+                this.hub.task("anketa");
+            }
+            then?.();
+        };
+        skip.textContent = skipLabel;
+        skip.hidden = !main;
+        skip.onclick = () => close(false);
         // закрыл игру посреди анкеты — продолжаем с первого вопроса без ответа
         let i = main && d.anketaOpen ? Math.max(0, list.findIndex((q) => !d.anketa?.[q.id])) : 0;
         const step = () => {
-            if (i >= list.length) { $("anketa").hidden = true; if (main) d.anketaOpen = false; this.profile.save(); if (main) this.hub.task("anketa"); return then?.(); }
+            if (i >= list.length) return close(true);
+            skip.disabled = false;
             const q = list[i];
             $("ak-step").textContent = list.length > 1 ? `${title} · ${i + 1} из ${list.length}` : title;
             // прогресс — сегменты по шагам (у одного вопроса не нужен)
             $("ak-prog").innerHTML = list.length > 1 ? list.map((_, k) => `<i class="${k < i ? "done" : k === i ? "on" : ""}"></i>`).join("") : "";
             $("ak-q").textContent = q.q;
-            $("ak-note").textContent = list === GORILLA.anketa ? "Ответы уйдут менеджеру — чтобы разобрать твой старт" : "";
+            $("ak-note").textContent = main ? "Ответы сохранятся в игре. Если запишешься на разбор, они войдут в заявку менеджеру." : "";
             box.innerHTML = "";
             // короткие ответы — сеткой 2×2, длинные — столбиком; у каждого буква A–D
             box.classList.toggle("grid", q.a.length === 4 && q.a.every((a) => a.length <= 16));
@@ -3656,10 +3528,11 @@ class Game {
                 b.onclick = () => {
                     if (box.dataset.busy) return;
                     box.dataset.busy = "1"; // выбор подсвечивается на миг, потом следующий вопрос
+                    skip.disabled = true;
                     b.classList.add("pick");
                     (d.anketa ||= {})[q.id] = a;
                     if (main && i < list.length - 1) { d.anketaOpen = true; this.profile.save(); }
-                    setTimeout(() => { delete box.dataset.busy; i++; step(); }, 180);
+                    nextQuestion = setTimeout(() => { delete box.dataset.busy; i++; step(); }, 180);
                 };
                 box.append(b);
             });
@@ -4483,19 +4356,23 @@ class Game {
     spawnVent() {
         const z = -(this.nextVentAt - this.distance);
         const [a, b] = VENT.every;
+        if (this.boss || this.wind || this.vent) { this.nextVentAt += 30; return; }
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const dz = [0, -4, 4, -8, 8].find(d => this.world.sidewalkFree(side * 3.9, z + d, 0.9, 1.0)) ?? 0;
+        const fanAt = this.nextVentAt - dz;
         // стена впереди ещё не пройдена, когда начнётся подсказка, экзамен Инакова или порыв «Ислам дует» — чуть позже
-        const wallAhead = this.walls.some((w) => { const d = w.plates[0].position.z - z; return d > -5 && d < VENT.zone + VENT.warn; });
-        const npc = !this.boss && !this.wind && !wallAhead && this.world.makeIslam();
+        const wallAhead = this.walls.some(w => {
+            const wallAt = this.distance - w.plates[0].position.z;
+            return wallAt + 1 >= fanAt - VENT.zone - VENT.warn && wallAt - QUESTION_VISIBLE_AHEAD <= fanAt + VENT.after;
+        });
+        const npc = !wallAhead && this.world.makeIslam();
         if (!npc) { this.nextVentAt += 30; return; }
         // следующие стена и порыв — не раньше, чем ветер стихнет и герой отбежит (раньше стены шли каждые ~160 м,
         // и правило «стены не ближе 110 м» откладывало вентилятор бесконечно)
         // на скорости — с запасом: вопрос виден за 75 м, и выбранный ответ ветер не должен сносить с полосы
-        this.nextWallAt = Math.max(this.nextWallAt, this.nextVentAt + VENT.after + Math.max(VENT.gap / 2, this.wallClear().before + 30));
+        this.nextWallAt = Math.max(this.nextWallAt, fanAt + VENT.after + Math.max(QUESTION_VISIBLE_AHEAD + 2, this.wallClear().before + 30));
         this.nextWindAt = Math.max(this.nextWindAt, this.nextVentAt + VENT.gap);
         this.nextVentAt += a + Math.random() * (b - a);
-        const side = Math.random() < 0.5 ? -1 : 1;
-        // место на тротуаре, где не стоит фонарь, урна или банкомат
-        const dz = [0, -4, 4, -8, 8].find((d) => this.world.sidewalkFree(side * 3.9, z + d, 0.9, 1.0)) ?? 0;
         const fan = this.world.makeFan();
         fan.position.set(side * 3.45, 0.18, z + dz);
         fan.scale.setScalar(1.3);
@@ -4628,14 +4505,18 @@ class Game {
     }
 
     chooseAnswer(w, lane) {
-        if (!w || w.chosen || w.answered) return;
+        if (this.state !== "playing" || !w || w.chosen || w.answered || !w.plates.some(p => p.userData.lane === lane)) return;
         w.chosen = true;
         this.chooseLock = this.runTime + 0.35;
         // ответ выбран заранее (кнопкой, пока стена ещё далеко) — дорога к табличке по этой полосе свободна
         w.chosenLane = lane;
         this.world.clearLane(lane, w.plates[0].position.z, 2);
         if (lane !== this.lane) { this.prevLane = this.lane; this.lane = lane; }
-        [...$("wq-ans").children].forEach((el) => el.classList.toggle("pick", +el.dataset.lane === lane));
+        for (const el of $("wq-ans").children) {
+            el.classList.toggle("pick", Number(el.dataset.lane) === lane);
+            el.disabled = true;
+        }
+        $("wq-hint").textContent = "Ответ выбран";
         this.audio.play("swipe");
         tg.haptic("medium");
     }
@@ -4645,14 +4526,19 @@ class Game {
         const box = $("wall-q");
         const w = this.walls.find((x) => !x.answered); // в HUD — ближайшая неотвеченная
         const z = w ? w.plates[0].position.z : -1e9;
-        const show = !!w && !w.arch && z > -75 && z < 1; // у профита карточки нет: всё видно на самих табличках
+        const show = !!w && !w.arch && z > -QUESTION_VISIBLE_AHEAD && z < 1; // у профита карточки нет: всё видно на самих табличках
         if (show && (box.hidden || this.wqShown !== w)) {
             this.wqShown = w;
-            // карточка — сообщение клиента: аватар с номером типа (у экзамена — Павел), имя, возражение, время
+            // Тема ситуации и варианты ответа на полосах.
             const t = CLIENT_TYPES[w.type];
+            const questions = w.storyOf?.questions;
+            const index = questions?.indexOf(w.story) ?? -1;
+            const bonus = !!w.story && w.story === w.storyOf?.after;
             $("wq-type").textContent = w.boss ? `Павел Инаков · экзамен ${w.boss}/3`
-                : w.type.startsWith("fear") || w.type === "practice" ? t.name : `Клиент · ${t.name}`;
-            $("wq-tag").textContent = w.boss ? "" : t.tag;
+                : index >= 0 ? `Вопрос ${index + 1} из ${questions.length}`
+                : bonus ? `Бонус главы ${w.storyOf.chapter}` : t.name;
+            $("wq-hint").textContent = w.chosen ? "Ответ выбран" : "Нажми на ответ";
+            $("wq-tag").textContent = w.boss ? "" : bonus ? "★" : t.tag;
             $("wall-q").classList.toggle("boss", !!w.boss);
             $("wall-q").classList.toggle("arch", !!w.arch); // арка: плашка и чипы, без пузыря с вопросом
             $("wq-text").textContent = w.q.q;
@@ -4671,7 +4557,13 @@ class Game {
                 el.classList.toggle("xlong", len > 80);
                 el.classList.toggle("hint", !!w.hint && i === w.correct);
                 el.classList.toggle("gold", !!w.arch && i === w.correct);
-                el.onpointerdown = (e) => { e.stopPropagation(); this.chooseAnswer(w, lanes[i]); };
+                el.classList.toggle("pick", w.chosenLane === lanes[i]);
+                el.disabled = !!w.chosen;
+                // В мобильном WebView после отпускания пальца синтетический click приходит не всегда.
+                el.onpointerup = (event) => {
+                    if (event.isPrimary && event.pointerType === "touch") this.chooseAnswer(w, lanes[i]);
+                };
+                el.onclick = () => this.chooseAnswer(w, lanes[i]);
             });
             box.style.setProperty("--tc", CLIENT_TYPES[w.type].color);
             box.hidden = false;
@@ -4692,6 +4584,8 @@ class Game {
     answer(o, wall = null) {
         const w = o ? o.userData.wall : wall;
         if (!w || w.answered) return false;
+        // Нажатый ответ уже подтверждён, даже если на пути к табличке игрок сменил полосу.
+        if (w.chosenLane != null) o = w.plates.find(p => p.userData.lane === w.chosenLane) || o;
         w.answered = true;
         for (const p of w.plates) if (p !== o) p.userData.type = "decor";
         if (w.story) { // табличка главы: без удара, засчитывается один раз
@@ -4699,7 +4593,14 @@ class Game {
             if (o) { o.userData.type = "decor"; if (ok) { o.visible = false; this.world.flash(o.position.clone().setY(1.2), true); this.world.splash(this.x, 0, 18, 1.1); } }
             this.storyAnswer(w.story, ok, w.storyOf);
             if (!o || ok || w.story === w.storyOf?.practice || this.fx.safe > 0) return false; // неверная — удар, как на обычной стене; разминка без удара
-            if (this.stumble > 0) { if (this.spareLife(o)) return false; this.gameOver("wall"); return true; }
+            if (this.stumble > 0) {
+                if (this.spareLife(o)) return false;
+                this.gameOver("wall");
+                $("over-cause").textContent = this.cordonReview
+                    ? `Второе столкновение. ${this.cordonReview.text}`
+                    : `Второе столкновение. Верный ответ на табличке — «${w.story.a[0]}».`;
+                return true;
+            }
             this.hitOnce(o);
             return false;
         }

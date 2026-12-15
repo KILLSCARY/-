@@ -17,8 +17,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         page.on('console', m => { if (m.type() === 'error' && /THREE\.|WebGL|Shader Error/.test(m.text())) errors.push(m.text()); });
         await page.route('https://telegram.org/**', route => route.abort());
         await page.addInitScript(() => {
-            if (!localStorage.getItem('p2p_settings')) localStorage.setItem('p2p_settings', JSON.stringify({ music: false, sfx: false, modeChosen: true }));
-            if (!localStorage.getItem('p2p_profile')) localStorage.setItem('p2p_profile', JSON.stringify({ exam: true, anketa: { test: true }, guideVersion: 2 }));
+            if (!localStorage.getItem('pmb_settings')) localStorage.setItem('pmb_settings', JSON.stringify({ music: false, sfx: false, modeChosen: true }));
+            if (!localStorage.getItem('pmb_profile')) localStorage.setItem('pmb_profile', JSON.stringify({ exam: true, anketa: { test: true }, guideVersion: 2 }));
         });
         await page.goto(base);
         await page.waitForFunction(() => window.game?.hub && !game.heroLoading && !document.querySelector('#boot'), null, { timeout: 90000 });
@@ -45,7 +45,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         await page.evaluate(() => game.hub.tab('settings'));
         await checkIdle();
         await page.locator('[data-rate="30"]').click();
-        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('p2p_settings')).frameRate), 30);
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pmb_settings')).frameRate), 30);
         await page.reload();
         await page.waitForFunction(() => window.game?.hub && !game.heroLoading && !document.querySelector('#boot'), null, { timeout: 90000 });
         assert.equal(await page.evaluate(() => game.frameRate()), 30, 'economy choice persists');
@@ -61,6 +61,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         await page.waitForFunction(() => cpuCounts.renders > 2);
         await page.evaluate(() => { document.querySelector('#daily').hidden = false; });
         await checkIdle();
+        await page.keyboard.press('Enter');
+        assert.equal(await page.evaluate(() => game.state), 'menu', 'Enter must not launch a run behind the daily window');
         const menuTime = await page.evaluate(() => { document.querySelector('#daily').hidden = true; return game.t; });
         await page.waitForFunction(t => game.t > t + .1, menuTime);
 
@@ -72,6 +74,18 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         await checkIdle();
         const distance = await page.evaluate(() => { game.resume(); return game.distance; });
         await page.waitForFunction(d => game.distance > d + 1, distance);
+
+        await page.evaluate(() => {
+            game.freeBossAt = 0;
+            game.watchFreeBoss();
+        });
+        await page.locator('#free-boss').waitFor();
+        await checkIdle();
+        await page.keyboard.press('Escape');
+        assert.equal(await page.evaluate(() => game.state), 'paused', 'only the free-boss choices may resume the run');
+        await page.locator('#btn-fb-no').click();
+        const afterOffer = await page.evaluate(() => game.distance);
+        await page.waitForFunction(d => game.distance > d + 1, afterOffer);
 
         // Simulate the browser visibility event: hidden tabs park; return keeps the run paused.
         await page.evaluate(() => {
@@ -131,13 +145,31 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
             game.setQuality('medium');
             game.hub.tab('run');
             game.state = 'menu'; game.show('menu');
-            game.freeBoss = { name: 'Проверка', fear: 'Бой', opponent: 'mizulina', free: true };
-            void game.startStoryFight(true);
         });
+        await page.locator('#btn-play').click();
+        await page.waitForFunction(() => game.state === 'playing' && !game.story);
+        const offer = () => { game.freeBossAt = 0; game.freeBossAsked = false; game.watchFreeBoss(); };
+        await page.evaluate(offer);
+        await page.getByRole('button', { name: 'Бежать дальше' }).click();
+        assert.equal(await page.evaluate(() => game.state), 'playing');
+        await page.evaluate(offer);
+        await page.getByRole('button', { name: 'В бой', exact: true }).click();
         await page.waitForFunction(() => game.state === 'fight' && game.fight?.phase === 'fight', null, { timeout: 40000 });
         assert.ok(await page.evaluate(() => game.fight.f.every(f => !!f.model)), 'both fighter models loaded');
         const fightTime = await page.evaluate(() => game.fight.timeLeft);
         await page.waitForFunction(t => game.fight.timeLeft < t - .3, fightTime);
+        // A delayed reward confirms the visible win, but must not reopen a dismissed result.
+        await page.evaluate(async () => {
+            const { metaApi } = await import('/js/meta-client.js');
+            metaApi.bossWin = () => new Promise(resolve => { window.resolveBossReward = resolve; });
+            const fight = game.fight;
+            fight.dispose();
+            game.endStoryFight(true);
+        });
+        await page.locator('#free-boss').waitFor();
+        await page.locator('#btn-fb-no').click();
+        await page.evaluate(() => resolveBossReward({ status: 200, nss: 30 }));
+        assert.ok(await page.locator('#free-boss').isHidden());
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ idleCallbacks: 0, ...matrices, fight: 'running', errors }, null, 2));
     } finally { await browser.close(); }

@@ -83,3 +83,28 @@ test("своя «папка» ключей: новая игра пишет pmb:�
     assert.ok(keys.length > 0);
     assert.ok(keys.every((k) => k.startsWith("pmb:")), keys.join(","));
 });
+
+test("префикс игры меняется только у ключей Redis", async () => {
+    const commands = [];
+    const fetchImpl = async (_, options) => {
+        commands.push(JSON.parse(options.body));
+        return { json: async () => ({ result: 1 }) };
+    };
+    const store = redisStore("https://redis.test", "t", fetchImpl, "pmb");
+    await store.promoIndex("p2p:code", 601);
+    await store.metaCas(601, "p2p:before", "p2p:after");
+    assert.deepEqual(commands[0], ["HSET", "pmb:promo", "p2p:code", "601"]);
+    assert.deepEqual(commands[1].slice(2), ["1", "pmb:meta:601", "p2p:before", "p2p:after"]);
+});
+
+test("Redis передаёт стоимость и обе записи смены в одном запросе", async () => {
+    const calls = [];
+    const store = redisStore("https://redis.test", "t", async (_, options) => {
+        calls.push(JSON.parse(options.body));
+        return { json: async () => ({ result: [200, 20] }) };
+    }, "pmb");
+    assert.deepEqual(await store.buyShift("7", null, "new-meta", 50), { status: 200, cards: 20 });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], "EVAL");
+    assert.deepEqual(calls[0].slice(2), ["2", "pmb:meta:7", "pmb:cards", "", "new-meta", "7", "50"]);
+});

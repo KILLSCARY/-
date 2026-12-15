@@ -8,7 +8,7 @@ const post = (body) => fetch(API, { method: "POST", headers: { "Content-Type": "
 
 export const prize = {
     get online() { return Boolean(tg.initData); },
-    event(event) { if (tg.initData) post({ action: "event", event }); },
+    event(event) { if (tg.initData) return post({ action: "event", event }); },
     // { status, amount, granted } — granted:false значит уже выдано раньше
     reward(key) { return tg.initData ? post({ action: "reward", key }) : Promise.resolve({ status: 0, error: "no_telegram" }); },
     rewards() { return tg.initData ? post({ action: "rewards" }) : Promise.resolve(null); },
@@ -29,7 +29,7 @@ export const prize = {
     promoBuy(promo) { return tg.initData ? post({ action: "promobuy", promo }) : Promise.resolve(null); },
     shift(hero) { return tg.initData ? post({ action: "shift", hero }) : Promise.resolve(null); },
     bossWin(runId) { return tg.initData && runId ? post({ action: "bosswin", runId }) : Promise.resolve(null); },
-    shiftUp() { return tg.initData ? post({ action: "shiftup" }) : Promise.resolve(null); },
+    shiftUp(level) { return tg.initData ? post({ action: "shiftup", level }) : Promise.resolve(null); },
     shiftNotify(on) { return tg.initData ? post({ action: "shiftnotify", on }) : Promise.resolve(null); },
     // рейтинг: таблица и место игрока; разовые задания (очки за них даёт сервер один раз)
     top(n = 50) { return tg.initData ? post({ action: "top", n }) : Promise.resolve({ status: 0, error: "no_telegram" }); },
