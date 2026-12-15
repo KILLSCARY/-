@@ -4,7 +4,10 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
 const { readRoad, avoidObstacle } = require('./runner-touch.cjs');
 const { playChapterRoute } = require('./story-route-steps.cjs');
 
-const answers = { '1.4': 'В тексте договора', '2.1': '4 ₽', '2.2': '×4', '2.3': '200 ₽', '2.4': '800 ₽' };
+const answers = {
+    '1.4': 'Пересчитай по своим ценам', '2.1': 'Сегодня пропустим',
+    '2.2': 'И покупку, и продажу', '2.3': 'Закрыть по два на каждой', '2.4': 'На Forex не хватает 40 ₽',
+};
 
 (async () => {
     const browser = await chromium.launch({

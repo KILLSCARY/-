@@ -13,10 +13,12 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
     const saved = preview ? null : profile.data.storyRouteDraft;
     let route = saved?.chapter === chapterId && chapter.routes.find(r => r.id === saved.route);
     let choice = route && route.choices.find(c => c.id === saved.choice);
+    let step = route?.steps?.includes(saved?.step) ? saved.step : null;
+    let frame = null;
     let active = true;
     let lastTap;
 
-    const portrait = FIGHTERS[STORIES.find(s => s.id === chapterId).opponent].portrait;
+    const portrait = chapter.portrait || FIGHTERS[STORIES.find(s => s.id === chapterId).opponent].portrait;
     screen.querySelector("#route-portrait").src = portrait;
     screen.querySelector("#route-place").textContent = preview ? `Просмотр · ${chapter.location}` : `Глава ${chapterId} · ${chapter.location}`;
     screen.querySelector('[data-route-action="menu"]').textContent = preview && onExit ? "К настройкам" : "В меню";
@@ -30,7 +32,55 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
     function save() {
         if (preview) return;
         profile.data.storyRouteDraft = { chapter: chapterId, route: route?.id || null, choice: choice?.id || null };
+        if (route?.activity && step) profile.data.storyRouteDraft.step = step;
         profile.save();
+    }
+
+    const nav = screen.querySelector(".route-nav");
+    const returnButton = document.createElement("button");
+    returnButton.type = "button";
+    returnButton.textContent = "К выбору";
+    returnButton.dataset.routeAction = "paths";
+
+    function unmountActivity() {
+        frame?.remove();
+        frame = null;
+        returnButton.remove();
+        screen.classList.remove("with-activity");
+        screen.removeAttribute("aria-label");
+        screen.setAttribute("aria-labelledby", "route-title");
+    }
+
+    function openActivity() {
+        const url = new URL("scenes/" + route.activity + "/index.html", document.baseURI);
+        url.searchParams.set("play", "1");
+        if (preview) url.searchParams.set("preview", "1");
+        if (step) url.searchParams.set("step", step);
+        frame = document.createElement("iframe");
+        frame.id = "chapter-activity";
+        frame.title = route.label;
+        frame.src = url.href;
+        screen.classList.add("with-activity");
+        screen.removeAttribute("aria-labelledby");
+        screen.setAttribute("aria-label", route.label);
+        nav.insertBefore(returnButton, nav.lastElementChild);
+        nav.parentElement.append(frame);
+        frame.focus({ preventScroll: true });
+    }
+
+    function receive(event) {
+        if (!active || !frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
+        const message = event.data;
+        if (message?.type === "chapter-exit") return menu();
+        if (message?.type === "chapter-step" && route.steps.includes(message.step) && step !== message.step) {
+            step = message.step;
+            save();
+        } else if (message?.type === "chapter-complete") {
+            const finish = route.choices.find(c => c.id === message.outcome && c.atStep === step && c.success);
+            if (!finish) return;
+            close();
+            onFinish({ route: route.id, outcome: finish.id });
+        }
     }
 
     function button(type, value, label, note, className) {
@@ -48,6 +98,8 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
     }
 
     function render() {
+        unmountActivity();
+        if (route?.activity) return openActivity();
         speaker.textContent = choice ? "Что получилось" : route ? "Твоё решение" : chapter.speaker;
         title.textContent = route ? route.label : chapter.title;
         screen.querySelector("#route-text").textContent = choice ? choice.outcome : route ? route.scene : chapter.intro;
@@ -66,7 +118,7 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
             for (const c of route.choices) button("choice", c.id, c.label);
             button("routeAction", "paths", "К выбору пути", "", "route-back");
         } else {
-            for (const r of chapter.routes) button("route", r.id, r.label, r.teaser);
+            for (const r of chapter.routes) button("route", r.id, r.label, r.teaser, r.activity ? "route-next" : "");
         }
         screen.scrollTop = 0;
         story.classList.remove("route-enter");
@@ -78,6 +130,8 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
     function close() {
         if (!active) return;
         active = false;
+        unmountActivity();
+        window.removeEventListener("message", receive);
         screen.removeEventListener("click", click);
         window.removeEventListener("keydown", keydown);
         tg.backButton(false);
@@ -111,11 +165,13 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
         if (b.dataset.route) {
             route = chapter.routes.find(r => r.id === b.dataset.route);
             choice = null;
+            step = null;
         } else if (b.dataset.choice) {
             choice = route?.choices.find(c => c.id === b.dataset.choice);
         } else if (action === "paths") {
             route = null;
             choice = null;
+            step = null;
         } else if (action === "retry") {
             choice = null;
         } else return;
@@ -126,6 +182,7 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
 
     game.show("story-route");
     screen.addEventListener("click", click);
+    window.addEventListener("message", receive);
     window.addEventListener("keydown", keydown);
     tg.backButton(menu);
     render();

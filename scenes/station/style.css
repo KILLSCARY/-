@@ -1,13 +1,13 @@
 @font-face {
     font-family: "Inter Tight";
-    src: url("/assets/inter-tight-normal-latin.woff2") format("woff2");
+    src: url("../../fonts/inter-tight-normal-latin.woff2") format("woff2");
     font-style: normal;
     font-weight: 100 900;
     font-display: swap;
 }
 @font-face {
     font-family: "Inter Tight";
-    src: url("/assets/inter-tight-normal-cyrillic.woff2") format("woff2");
+    src: url("../../fonts/inter-tight-normal-cyrillic.woff2") format("woff2");
     font-style: normal;
     font-weight: 100 900;
     font-display: swap;
@@ -15,14 +15,14 @@
 }
 @font-face {
     font-family: Unbounded;
-    src: url("/assets/unbounded-normal-latin.woff2") format("woff2");
+    src: url("../../fonts/unbounded-normal-latin.woff2") format("woff2");
     font-style: normal;
     font-weight: 200 900;
     font-display: swap;
 }
 @font-face {
     font-family: Unbounded;
-    src: url("/assets/unbounded-normal-cyrillic.woff2") format("woff2");
+    src: url("../../fonts/unbounded-normal-cyrillic.woff2") format("woff2");
     font-style: normal;
     font-weight: 200 900;
     font-display: swap;
@@ -423,6 +423,14 @@ button { font: inherit; }
 }
 @media (max-width: 350px) {
     .transmission { min-height: 112px; }
+}
+@media (max-width: 450px) and (max-height: 550px) {
+    html[data-play] body { padding-block: 3px; }
+    html[data-play] .instrument-row { min-height: 25px; padding-block: 3px; }
+    html[data-play] .transmission { min-height: 99px; padding-block: 6px; }
+    html[data-play] #quote { font-size: 15px; }
+    html[data-play] #chart { height: 36px; }
+    html[data-play] .station-sign { padding-block: 4px; }
 }
 @media (prefers-reduced-motion: no-preference) {
     #action { transition: transform 110ms ease, box-shadow 110ms ease; }

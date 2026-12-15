@@ -626,7 +626,12 @@ export class Hub {
                 <p class="ch-place">${c.place} · ${scene.title}</p>${phrase}
                 ${st === "now" ? `<div class="bar" aria-hidden="true"><i style="width:${answered / total * 100}%"></i></div><button class="btn-small" id="chapter-play"${this.game.heroLoading ? " disabled" : ""}>${sceneReady ? "Продолжить сцену" : "Начать забег"}</button>` : ""}</div></div>`;
         }).join("") + (this.p.phrases().length ? `<div class="card card-note"><div class="card-main"><h3>Кодовые фразы</h3>
-            <p>Заработанные фразы добавятся в твою заявку на разбор.</p><button class="btn-small" id="btn-manager">Записаться на разбор</button></div></div>` : "") + (ch.done ? `<div class="card card-note"><div class="card-main"><h3>Сезон 1 пройден</h3><p>Теперь можно выбрать район на карте и начать забег на рекорд.</p></div></div>` : "");
+            <p>Заработанные фразы добавятся в твою заявку на разбор.</p><button class="btn-small" id="btn-manager">Записаться на разбор</button></div></div>` : "") + (ch.done ? `<div class="card card-note"><div class="card-main"><h3>Сезон 1 пройден</h3><p>Теперь можно выбрать район на карте и начать забег на рекорд.</p>
+            <p id="chapter-place-status" role="status"></p><button class="btn-small" id="chapter-place-btn" hidden>Проверить место</button></div></div>` : "");
+        if (ch.done) {
+            $("chapter-place-btn").onclick = () => this.game.checkPrizePlace();
+            this.game.renderPrizePlace();
+        }
         const play = $("chapter-play");
         if (play) play.onclick = () => { this.tab("run"); this.game.start(); };
         const mb = $("btn-manager");

@@ -4,7 +4,7 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
 
 // Fresh profile, real game clock. Read the visible road geometry to place touch gestures.
 // No save fixtures, teleports, invulnerability or skipped scenes.
-const answers = ['Истории всех сделок', 'Цена входа', '−300 ₽'];
+const answers = ['Давай на учебных рублях', 'Расчёт на сближение цен', 'Вторую сделку и комиссии'];
 
 const { readRoad, avoidObstacle } = require('./runner-touch.cjs');
 const { playChapterRoute } = require('./story-route-steps.cjs');

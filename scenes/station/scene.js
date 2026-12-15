@@ -1,4 +1,4 @@
-import { arbResult } from './trade-math.mjs';
+import { arbResult } from '../../js/trade-math.mjs';
 
 // Два прохода воспроизводят одну запись с секундным шагом, цены за 1 г в рублях.
 const tape = [
@@ -19,6 +19,13 @@ const leftTicket = byId('left-ticket');
 const rightTicket = byId('right-ticket');
 const canvas = byId('chart');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const params = new URLSearchParams(location.search);
+const inGame = params.get('play') === '1' && window.parent !== window;
+const preview = inGame && params.get('preview') === '1';
+const checkpoints = new Set(['single-result', 'pair-ready', 'pair-result']);
+const requestedStep = params.get('step');
+const firstStep = inGame && checkpoints.has(requestedStep) ? requestedStep : 'ready';
+document.documentElement.toggleAttribute('data-play', inGame);
 
 const screens = {
     ready: {
@@ -59,12 +66,23 @@ const screens = {
 };
 
 let state = 'ready';
-let index = 0;
+let index = firstStep.endsWith('-result') ? last : 0;
 let timer;
 let due = 0;
 let remaining = 0;
 let pointer = null;
-let paired = false;
+let paired = firstStep.startsWith('pair-');
+let leaving = false;
+
+function leaveScene(complete) {
+    if (leaving) return;
+    leaving = true;
+    clearTimeout(timer);
+    timer = undefined;
+    action.disabled = true;
+    const message = complete ? { type: 'chapter-complete', outcome: 'paired' } : { type: 'chapter-exit' };
+    window.parent.postMessage(message, location.origin);
+}
 
 function valueField(id, amount) {
     const el = byId(id);
@@ -137,16 +155,21 @@ function enter(next) {
     const guru = next === 'ready' || next === 'single-running';
     byId('speaker').textContent = guru ? 'Инфоцыганка' : 'Горилла';
     const portrait = byId('portrait');
-    const asset = guru ? '/assets/mizulina.webp' : '/assets/gorilla.jpg';
+    const asset = guru ? '../../img/heroes/mizulina.webp' : '../../img/heroes/gorilla.jpg';
     if (portrait.getAttribute('src') !== asset) portrait.setAttribute('src', asset);
     byId('phase').textContent = paired ? '2 / 2 · Арбитраж из курса' : '1 / 2 · Трейдинг на росте';
     byId('quote').textContent = copy.quote;
     byId('result-title').textContent = copy.title;
     byId('result-note').textContent = copy.note;
     byId('hint').textContent = copy.hint || '';
-    action.textContent = copy.action;
+    action.textContent = inGame && next === 'pair-result'
+        ? (preview ? 'Закрыть просмотр' : 'Завершить главу')
+        : copy.action;
     action.disabled = next.endsWith('-running') || next === 'rewinding';
     renderTick();
+    if (inGame && !preview && checkpoints.has(next)) {
+        window.parent.postMessage({ type: 'chapter-step', step: next }, location.origin);
+    }
 }
 
 function schedule(delay) {
@@ -178,6 +201,7 @@ function tick() {
 }
 
 function act() {
+    if (leaving) return;
     if (state === 'single-result') {
         if (reducedMotion.matches) {
             index = 0;
@@ -191,6 +215,10 @@ function act() {
         enter(paired ? 'pair-running' : 'single-running');
         schedule(1000);
     } else if (state === 'pair-result') {
+        if (inGame) {
+            leaveScene(!preview);
+            return;
+        }
         index = 0;
         paired = false;
         enter('ready');
@@ -198,6 +226,13 @@ function act() {
 }
 
 action.addEventListener('click', act);
+if (inGame) {
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' && event.key !== 'Backspace') return;
+        event.preventDefault();
+        leaveScene(false);
+    });
+}
 gesture.addEventListener('pointerdown', event => {
     if (state !== 'pair-ready' || !event.isPrimary || event.button !== 0 || !leftTicket.contains(event.target)) return;
     pointer = event.pointerId;
@@ -217,6 +252,7 @@ gesture.addEventListener('lostpointercapture', event => {
     delete gesture.dataset.dragging;
 });
 document.addEventListener('visibilitychange', () => {
+    if (leaving) return;
     if (!state.endsWith('-running') && state !== 'rewinding') return;
     if (document.hidden && timer !== undefined) {
         remaining = Math.max(0, due - performance.now());
@@ -227,4 +263,4 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 new ResizeObserver(drawChart).observe(canvas);
-enter('ready');
+enter(firstStep);

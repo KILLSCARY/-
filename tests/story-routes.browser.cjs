@@ -61,7 +61,7 @@ async function checkChapter(browser, chapter, history) {
         });
         await open(['menu', 'chapters', 'map'][chapter - 1]);
         if (test.memory) assert.match(await screen.locator('#route-memory').innerText(), test.memory);
-        assert.equal(await screen.locator('[data-route]').count(), 2);
+        assert.equal(await screen.locator('[data-route]').count(), 3);
         assert.equal((await read()).boost, 1);
         const choicesFor = id => screen.locator('[data-choice="' + id + '"]');
         await tap(screen.locator('[data-route="' + test.wrongPath + '"]'));
@@ -133,7 +133,7 @@ async function checkPreview(browser) {
         const startCalls = calls.length;
         const card = page.locator('#view-settings [data-fight="1"]'), route = page.locator('#story-route');
         await card.tap();
-        assert.equal(await route.locator('[data-route]').count(), 2, 'просмотр начинается с выбора, даже когда в настоящей главе остался черновик');
+        assert.equal(await route.locator('[data-route]').count(), 3, 'просмотр начинается с игровой сцены и двух альтернатив, даже если у игрока есть черновик');
         await route.locator('[data-route="board"]').press('Enter');
         await route.locator('[data-choice="bid"]').press('Enter');
         await route.getByRole('button', { name: 'Закрыть просмотр' }).press('Enter');

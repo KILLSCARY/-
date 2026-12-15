@@ -231,7 +231,6 @@ const QUESTION_VISIBLE_AHEAD = 75; // метры до таблички, с ко�
 
 class Game {
     constructor() {
-        window.game = this; // удобно для отладки из консоли
         this.camMix = 0;
         this.state = "menu"; // menu → countdown → playing ⇄ paused → over
         this.audio = new Audio();
@@ -272,6 +271,18 @@ class Game {
         if (this.settings.quality && this.settings.quality !== "auto" && QUALITY_TIERS[this.settings.quality]) this.quality = this.settings.quality; // динамическое разрешение: при нехватке кадров сначала 0.85, 0.7 — и только потом графика ниже
         this.tier = { ...QUALITY_TIERS[this.quality], ...(this.mobile && QUALITY_TIERS[this.quality].phone) }; // с первого кадра — облегчения/резкость телефона
 
+        try {
+            this.renderer = new THREE.WebGLRenderer({ canvas: $("game"), antialias: this.quality !== "low", powerPreference: "high-performance" });
+        } catch (error) {
+            console.error("Не удалось запустить 3D-графику", error);
+            $("boot-pct").hidden = $("boot-seg").hidden = $("boot-tip").hidden = true;
+            $("boot-sub").textContent = "Устройство не смогло запустить 3D-графику. Можно повторить запуск или пройти учебную сцену с золотом.";
+            $("boot-recovery").hidden = false;
+            $("boot-retry").onclick = () => location.reload();
+            $("boot-retry").focus();
+            return;
+        }
+        window.game = this;
         this.bootWatch(); // стартовый экран загрузки — до готовности героя, улицы и моделей
         this.setupScene();
         // диагностика FPS (perf.js): настройка «Для теста», ?perf=1 или startapp=perf
@@ -295,6 +306,7 @@ class Game {
         this.hub.render(); // кошелёк и плитки — сразу из локальной копии
         this.profile.ready.then(() => {
             this.syncRewards().catch((error) => console.warn("Синхронизация наград недоступна", error));
+            if (["pending", "retry"].includes(this.profile.data.placeClaim)) this.checkPrizePlace();
             if (!this.profile.owns(this.heroId)) this.selectHero(CHARACTERS[0].id);
             this.hub.render();
             for (const g of this.profile.granted || []) { // разовое начисление (GRANTS) — сказать, что пришло (валюта одна — USDT)
@@ -329,12 +341,10 @@ class Game {
     }
 
     setupScene() {
-        const canvas = $("game");
         // Высокая графика сглаживается в буферах постобработки; холст не дублирует MSAA.
         // Прямой рендер (телефон по умолчанию) сглаживается самим холстом: для мобильных видеочипов это почти бесплатно.
         // Включается только при создании, поэтому выключен лишь там, где с самого старта слабая графика.
         if (this.mobile && this.quality !== "high") cheapLighting();
-        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality !== "low", powerPreference: "high-performance" });
         this.renderer.outputEncoding = THREE.sRGBEncoding;
         // плоскость отсечения для боя: камера боя стоит сбоку за бордюром, и тротуар, сугробы, ограда на её стороне
         // закрывали бойцов (Fight.camera ставит плоскость по краю дороги). Включена всегда, в забеге отнесена далеко —
@@ -571,6 +581,7 @@ class Game {
         this.fitLevel = 0; document.querySelector(".ticker")?.classList.remove("fit1", "fit2", "fit3"); // кегль капсулы — заново (fitTicker)
         this.afterSpawned = false;
         this.cordonReview = null;
+        this.lastRoadReply = null;
         this.grudgeTold = false;
         clearTimeout(this.gorillaT); if ($("gorilla")) $("gorilla").hidden = true;
         this.storyOn = false;
@@ -980,6 +991,11 @@ class Game {
             : cause === "caught" && this.sickDone && this.heroCfg?.sick ? this.heroCfg.sick.over
             : cause === "caught" && this.chaserKey() ? pick(this.chaserCfg().caught) : pick(DEATH_TEXT[cause]);
         $("over-new").hidden = !isBest;
+        const reply = this.lastRoadReply;
+        const showReply = reply && (this.runTime - reply.at <= 8 || this.speechQ.some(entry => entry.args[1] === reply.text));
+        const review = $("over-road-reply");
+        review.hidden = !showReply;
+        review.querySelector("p").textContent = showReply ? reply.text : "";
         $("over-best").innerHTML = isBest ? "" : `Рекорд <b>${fmt(this.best)}</b>`;
         document.querySelector(".over-card").classList.toggle("is-best", isBest);
 
@@ -2941,7 +2957,8 @@ class Game {
     resetStory() {
         const d = this.profile.data;
         Object.assign(d, { story: 0, beaten: 0, earned: 0, quiz: {}, mizBeaten: false, bossPaid: {}, badges: {}, exam: false });
-        for (const k of ["storyBoss", "storyRouteDraft", "storyRoutes", "afterPending", "anketa", "anketaOpen", "place", "left"]) delete d[k];
+        this.placeRequest = null;
+        for (const k of ["storyBoss", "storyRouteDraft", "storyRoutes", "afterPending", "anketa", "anketaOpen", "place", "left", "placeClaim"]) delete d[k];
         delete d.storyIntros;
         delete d.phoneSceneSeen;
         delete d.chapterScenes;
@@ -2991,6 +3008,7 @@ class Game {
         // У кордона расчёт читают, пока дорога уже свободна. Реплики погони его не перебивают.
         const reviewAtCordon = s.chapter === 2 && q === s.questions.at(-1) && ok !== null;
         if (reviewAtCordon) this.cordonReview = { text: q.explain, correct: ok };
+        if (ok !== null && q.explain) this.lastRoadReply = { text: q.explain, at: this.runTime };
         if (q === s.after && ok && d.afterPending === s.id) { delete d.afterPending; this.profile.save(); } // 1.4 висит до верного ответа
         if (ok) {
             this.storyOk++;
@@ -3445,25 +3463,66 @@ class Game {
         this.hub.render();
     }
 
-    // Финал: первая сотня получает по 10 золота за созвон. Место выдаёт сервер (LINKS.top100), без него — без номера
+    checkPrizePlace(victoryRecorded) {
+        const d = this.profile.data;
+        if (this.placeRequest || !this.storyDone || !prize.online || d.place || d.placeClaim === "soldOut") return this.placeRequest;
+        // Пока сервер записывает победу, другие входы в финал и Сюжет ждут тот же запрос.
+        const request = Promise.resolve(victoryRecorded).then(() => {
+            if (this.placeRequest === request && this.storyDone) return prize.claim();
+        }).catch(() => null).then(result => {
+            if (this.placeRequest !== request) return; // сброс сезона во время запроса
+            this.placeRequest = null;
+            if (!this.storyDone) return;
+            const profile = this.profile.data;
+            if (Number.isInteger(result?.place) && result.place > 0) {
+                profile.place = result.place;
+                profile.left = Number.isInteger(result.total) && Number.isInteger(result.taken)
+                    ? Math.max(0, result.total - result.taken) : result.left;
+                delete profile.placeClaim;
+            } else if (result?.soldOut === true) profile.placeClaim = "soldOut";
+            else if (result?.status === 403 && result.error === "chain") profile.placeClaim = "unverified";
+            else profile.placeClaim = "retry";
+            this.profile.save();
+            this.renderPrizePlace();
+        });
+        this.placeRequest = request;
+        d.placeClaim = "pending";
+        this.profile.save();
+        this.renderPrizePlace();
+        return request;
+    }
+
+    renderPrizePlace() {
+        const { place, left, placeClaim } = this.profile.data;
+        const confirmed = place > 0 && place <= GORILLA.top;
+        const soldOut = placeClaim === "soldOut" || place > GORILLA.top;
+        let text;
+        if (confirmed) text = `Твоё место в первой сотне — №${place}.`;
+        else if (soldOut) text = "Все призовые места заняты.";
+        else if (!prize.online) text = "Проверка места в первой сотне доступна в Telegram.";
+        else if (this.placeRequest) text = "Проверяем твоё место в первой сотне…";
+        else if (placeClaim === "unverified") text = "Сервер пока не подтвердил все три главы.";
+        else if (placeClaim === "retry") text = "Сейчас не удалось проверить место.";
+        else text = "Узнай, вошёл ли ты в первую сотню.";
+
+        if (!$("final").hidden) {
+            $("fn-ph").querySelector("b").hidden = !confirmed;
+            const retryHint = placeClaim === "retry" || placeClaim === "unverified";
+            const remaining = Number.isInteger(left) ? ` Свободных мест на момент проверки: ${left} из ${GORILLA.top}.` : "";
+            $("fn-text").textContent = confirmed ? GORILLA.final.replace("{place}", place) + remaining
+                : text + (retryHint ? " Проверить место ещё раз можно в разделе «Сюжет»." : "");
+        }
+        const status = $("chapter-place-status"), button = $("chapter-place-btn");
+        if (status) status.textContent = text;
+        if (button) {
+            button.hidden = confirmed || soldOut || !prize.online;
+            button.disabled = !!this.placeRequest;
+        }
+    }
+
     async showFinal(victoryRecorded) {
-        const badge = $("fn-ph").querySelector("b"), note = $("fn-text");
-        const showPrize = (soldOut = false) => {
-            const { place, left } = this.profile.data;
-            badge.hidden = !place || place > GORILLA.top || soldOut;
-            if (!badge.hidden) {
-                note.textContent = GORILLA.final.replace("{place}", place) + (left != null ? ` Осталось мест ${left} из ${GORILLA.top}.` : "");
-            } else if (soldOut || place > GORILLA.top) {
-                note.textContent = "Все призовые места заняты. Ты можешь записаться на разбор или начать забег на рекорд.";
-            } else {
-                note.textContent = "Теперь можно выбрать район и бежать на рекорд. Место в первой сотне можно уточнить у менеджера.";
-            }
-        };
-        const claimNeeded = !this.profile.data.place && prize.online;
         $("fn-ph").style.backgroundImage = `url(${FIGHTERS.pavel.portrait})`;
         $("fn-title").textContent = "Три главы пройдены";
-        showPrize();
-        if (claimNeeded) note.textContent = "Свободные забеги открыты. Проверяем твоё место в первой сотне…";
         $("btn-fn").textContent = "Записаться на созвон";
         $("btn-fn").onclick = () => {
             const place = this.profile.data.place;
@@ -3472,18 +3531,8 @@ class Game {
         // сюжет пройден навсегда: дальше в меню только забег на рекорд
         $("btn-fn-menu").onclick = () => { $("final").hidden = true; this.renderMenu(); };
         $("final").hidden = false;
-        if (!claimNeeded) return;
-        const fallback = setTimeout(() => { if (!$("final").hidden) showPrize(); }, 5000);
-        await victoryRecorded; // место зависит от обеих записей — события победы и награды финального босса
-        const result = await prize.claim().catch(() => null);
-        clearTimeout(fallback);
-        if (!this.storyDone) return;
-        if (result?.place > 0) {
-            this.profile.data.place = result.place;
-            this.profile.data.left = result.left;
-            this.profile.save();
-        }
-        if (!$("final").hidden) showPrize(result?.soldOut);
+        this.renderPrizePlace();
+        return this.checkPrizePlace(victoryRecorded);
     }
 
     // Анкета Гориллы: вопросы по одному, ответы — в profile.data.anketa (уходят менеджеру в сообщении)
@@ -4517,8 +4566,24 @@ class Game {
             el.disabled = true;
         }
         $("wq-hint").textContent = "Ответ выбран";
+        this.showRoadReply(w);
         this.audio.play("swipe");
         tg.haptic("medium");
+    }
+
+    showRoadReply(w) {
+        if (!w.story?.explain || w.chosenLane == null) return;
+        const correctLane = w.plates.find(plate => plate.userData.correct).userData.lane;
+        const correct = w.chosenLane === correctLane;
+        $("wq-hint").textContent = correct ? "Верно" : "Разбор ответа";
+        $("wq-text").textContent = w.story.explain;
+        this.lastRoadReply = { text: w.story.explain, at: this.runTime };
+        for (const button of $("wq-ans").children) {
+            const lane = Number(button.dataset.lane);
+            button.classList.toggle("hint", lane === correctLane);
+            if (lane === correctLane) button.firstChild.textContent = "✓ ВЕРНО";
+            else if (lane === w.chosenLane) button.firstChild.textContent = "ТВОЙ ВЫБОР";
+        }
     }
 
     // вопрос — в HUD, пока стена впереди; прошёл мимо — стена убирается из памяти игры
@@ -4567,6 +4632,7 @@ class Game {
             });
             box.style.setProperty("--tc", CLIENT_TYPES[w.type].color);
             box.hidden = false;
+            if (w.chosen) this.showRoadReply(w);
             // в финальном бою — под плашкой босса (она в потоке HUD и бывает ниже обычного места карточки)
             const bh = $("boss-hud");
             box.style.top = this.bossFight && !bh.hidden ? `${Math.round(bh.getBoundingClientRect().bottom + 8)}px` : "";
@@ -4596,9 +4662,7 @@ class Game {
             if (this.stumble > 0) {
                 if (this.spareLife(o)) return false;
                 this.gameOver("wall");
-                $("over-cause").textContent = this.cordonReview
-                    ? `Второе столкновение. ${this.cordonReview.text}`
-                    : `Второе столкновение. Верный ответ на табличке — «${w.story.a[0]}».`;
+                $("over-cause").textContent = `Второе столкновение. Верный ответ на табличке — «${w.story.a[0]}».`;
                 return true;
             }
             this.hitOnce(o);

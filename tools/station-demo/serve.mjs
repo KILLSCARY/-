@@ -5,19 +5,23 @@ import { fileURLToPath } from 'node:url';
 import { extname } from 'node:path';
 
 const port = Number(process.env.PORT ?? 8146);
+const root = new URL('../../', import.meta.url);
 const files = new Map([
-    ['/', 'index.html'],
-    ['/index.html', 'index.html'],
-    ['/scene.js', 'scene.js'],
-    ['/style.css', 'style.css'],
-    ['/trade-math.mjs', '../../js/trade-math.mjs'],
-    ['/assets/mizulina.webp', '../../img/heroes/mizulina.webp'],
-    ['/assets/gorilla.jpg', '../../img/heroes/gorilla.jpg'],
+    ['/', 'scenes/station/index.html'],
+    ['/scenes/station/', 'scenes/station/index.html'],
+    ['/js/trade-math.mjs', 'js/trade-math.mjs'],
+    ['/img/heroes/mizulina.webp', 'img/heroes/mizulina.webp'],
+    ['/img/heroes/gorilla.jpg', 'img/heroes/gorilla.jpg'],
 ]);
+for (const name of ['index.html', 'scene.js', 'style.css']) {
+    const file = 'scenes/station/' + name;
+    files.set('/' + file, file);
+    files.set('/' + name, file);
+}
 for (const family of ['inter-tight', 'unbounded']) {
     for (const script of ['latin', 'cyrillic']) {
-        const font = family + '-normal-' + script + '.woff2';
-        files.set('/assets/' + font, '../../fonts/' + font);
+        const font = 'fonts/' + family + '-normal-' + script + '.woff2';
+        files.set('/' + font, font);
     }
 }
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -35,7 +39,7 @@ createServer(async (req, res) => {
         return;
     }
     try {
-        const bytes = await readFile(fileURLToPath(new URL(file, import.meta.url)));
+        const bytes = await readFile(fileURLToPath(new URL(file, root)));
         res.writeHead(200, {
             'Content-Type': types[extname(file)], 'Content-Length': bytes.length,
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',

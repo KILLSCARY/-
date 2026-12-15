@@ -19,6 +19,10 @@
         <div class="boot-seg" id="boot-seg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <p class="boot-sub" id="boot-sub">Загружаем улицу…</p>
         <p class="boot-tip" id="boot-tip"></p>
+        <div id="boot-recovery" hidden>
+            <button type="button" class="btn btn-main" id="boot-retry">Повторить запуск</button>
+            <a class="btn btn-ghost" href="scenes/station/index.html">На учебную станцию</a>
+        </div>
     </div>
     <!-- Иконка игровой валюты «золото»: золотая монета со свечами графика. Используется через <use href="#ico-usdt"> -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -434,6 +438,7 @@
             <div class="over-head o-in" style="--i:0">
                 <span class="label">Забег окончен</span>
                 <p id="over-cause" class="cause"></p>
+                <aside id="over-road-reply" hidden><span class="label">Ответ с дороги</span><p></p></aside>
             </div>
             <div class="over-score o-in" style="--i:1">
                 <span id="over-new" class="new-rec" hidden>Новый рекорд</span>

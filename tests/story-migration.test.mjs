@@ -6,18 +6,44 @@ globalThis.location = { search: '' };
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 
 const { Profile } = await import('../js/profile.js');
-const { CHAPTERS, STORIES } = await import('../js/config.js');
+const { CHAPTERS, QUESTIONS, STORIES } = await import('../js/config.js');
 const { STORY_ROUTES } = await import('../js/story-routes.mjs');
+const { RUN_OBJECTIONS } = await import('../js/run-objections.mjs');
 
-test('у каждой сюжетной главы два проходимых пути, отражённых в следующей главе', () => {
+test('12 возражений доступны в сюжетных забегах по прежним ключам наград', () => {
+    const prompts = new Set();
+    for (const story of STORIES) {
+        const cards = story.after ? [...story.questions, story.after] : story.questions;
+        assert.equal(story.questions.length, story.chapter === 1 ? 3 : 4);
+        assert.equal(cards.length, 4);
+        cards.forEach((card, index) => {
+            assert.equal(card.id, `${story.chapter}.${index + 1}`);
+            assert.equal(card.q, RUN_OBJECTIONS[story.chapter][index].q);
+            assert.ok(card.explain.trim());
+            assert.equal(card.a.length, 3);
+            assert.equal(new Set(card.a).size, 3);
+            assert.ok(card.a.every(answer => answer.trim().length > 0));
+            prompts.add(card.q);
+        });
+    }
+    assert.equal(prompts.size, 12);
+    assert.ok(QUESTIONS.some(card => card.q.includes('4 000 ₽') && card.a[0] === '200 ₽'));
+    assert.ok(QUESTIONS.some(card => card.q.includes('выписке') && card.a[0] === '−300 ₽'));
+});
+
+test('в каждой главе есть игровая сцена и оба прежних пути с сохранёнными исходами', () => {
     assert.deepEqual(CHAPTERS.map(c => c.boss), ['mizulina', 'cop', 'pavel']);
     assert.deepEqual(STORIES.map(s => s.chapter), [1, 2, 3]);
     for (const story of STORIES) {
         const { routes } = STORY_ROUTES[story.id];
-        assert.equal(new Set(routes.map(r => r.id)).size, 2);
+        assert.equal(new Set(routes.map(r => r.id)).size, 3);
+        assert.equal(routes.filter(r => r.activity).length, 1);
+        assert.equal(routes.filter(r => !r.activity).length, 2);
         for (const route of routes) {
             assert.ok(route.choices.some(c => c.success && c.outcome));
-            assert.ok(route.choices.some(c => !c.success && c.outcome));
+            if (route.activity) {
+                for (const ending of route.choices) assert.ok(route.steps.includes(ending.atStep));
+            } else assert.ok(route.choices.some(c => !c.success && c.outcome));
             assert.equal(new Set(route.choices.map(c => c.id)).size, route.choices.length);
             if (!story.final) assert.ok(STORY_ROUTES[story.id + 1].callbacks[route.id]);
         }

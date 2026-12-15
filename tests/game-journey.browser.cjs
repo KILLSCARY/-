@@ -135,7 +135,9 @@ async function finishChapterAtCheckpoint(page, chapter) {
         await choice.waitFor();
         assert.ok(await choice.evaluate(el => getComputedStyle(el).pointerEvents !== 'none'));
         await choice.press('Enter');
-        assert.equal(await page.locator('#wq-hint').textContent(), 'Ответ выбран');
+        assert.equal(await page.locator('#wq-hint').textContent(), 'Верно');
+        assert.equal(await page.locator('#wq-text').textContent(), await page.evaluate(() => game.walls[0].story.explain));
+        assert.equal(await page.locator('#wq-ans .hint i').textContent(), '✓ ВЕРНО');
         const credited = await page.evaluate(() => {
             const wall = game.walls[0];
             game.move(wall.chosenLane === 2 ? -1 : 1);

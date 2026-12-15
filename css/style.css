@@ -571,6 +571,8 @@ h2 { margin: 0 0 16px; font-size: 24px; }
 .appeal-text span { margin-top: 1px; font-size: 11px; }
 .appeal .price { padding: 8px 11px; border-radius: 10px; background: rgba(18, 168, 152, .92); font-size: 12px; }
 .over-card .btn-main { margin-top: 10px; }
+#over-road-reply { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--accent-hi); }
+#over-road-reply p { margin: 3px 0 0; font-size: 14px; line-height: 1.35; }
 .over-row { margin-top: 6px; }
 .over-row .btn { padding: 11px 8px; border: 0; background: none; color: rgba(255, 255, 255, .78); font-size: 14px; }
 @media (max-height: 700px) { .over-card { padding-top: 18px; } .score-big { font-size: 46px; } .st { padding-block: 7px; } }
@@ -1000,6 +1002,8 @@ body.slowmo .wq-ans button { background: rgba(48, 50, 62, .95); border-color: co
 .wq-ans button:active { transform: scale(.95); }
 .wq-ans button.pick { background: var(--tc, var(--accent)); color: #111; border-color: transparent; }
 .wq-ans button.pick i { color: #111; }
+.wq-ans button.hint:disabled { background: #193c34; color: #f0fff9; border-color: #69d6af; box-shadow: inset 0 0 0 1px #69d6af; }
+#hud .wq-ans button.hint:disabled i { color: #9af4d3; }
 body.slowmo #hud::before { content: ""; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(0, 0, 0, .75); animation: fade .3s ease-out both; }
 
 .wind-q.tap { animation: wind-tap .18s ease-out; }
@@ -1562,6 +1566,8 @@ button.shelf { border: 0; padding: 0; background: transparent; color: inherit; }
 .boot-tip { margin: 0; max-width: 290px; min-height: 2.8em; font-size: 14px; line-height: 1.4; color: rgba(255, 255, 255, .62); transition: opacity .3s; }
 .boot-tip b { color: #ffd65a; font-weight: 600; }
 .boot-sub { margin: 0; font-size: 13px; color: rgba(255, 255, 255, .6); }
+#boot-recovery:not([hidden]) { display: grid; width: min(295px,100%); gap: 8px; }
+#boot-recovery a { text-decoration: none; }
 
 /* метка тапа по сопернику в бою */
 .f-tap { position: absolute; z-index: 4; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; pointer-events: none;
@@ -2862,6 +2868,19 @@ button.deck-start.is-return { background: #263e44; color: #c6f6e5; border-color:
 .route-controls small { display: block; margin-top: 4px; color: #c7d5db; font: 400 14px/1.25 var(--font-body); }
 .route-controls .route-next { background: #ffcf5b; color: #18212b; border-color: #ffda78; }
 .route-controls .route-next::after { color: #18212b !important; }
+.route-controls .route-next small { color: #3a3221; }
+#story-route.with-activity {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: calc(var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px)) 0 var(--tg-safe-area-inset-bottom, 0px);
+}
+.with-activity .route-page { width: 100%; max-width: none; flex: 1; min-height: 0; margin: 0; }
+.with-activity .route-nav { margin: 0; padding: 0 8px; min-height: 44px; gap: 6px; }
+.with-activity .route-nav span { flex: 1; }
+.with-activity .route-nav button { flex-shrink: 0; padding: 0 10px; }
+.with-activity .route-case { display: none; }
+#chapter-activity { border: 0; width: 100%; display: block; flex: 1; min-height: 0; }
 .route-controls .route-back { min-height: 44px; padding: 8px; border-color: transparent; background: transparent; text-align: center; color: #bcdbd9; font-size: 14px; }
 #story-route button:focus-visible, #route-review summary:focus-visible { outline: 3px solid #83f2dd; outline-offset: -4px; }
 #story-route button:active { filter: brightness(1.14); transform: translateY(1px); }
