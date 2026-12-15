@@ -192,6 +192,7 @@ async function checkRoadCard(browser, chapter, mobile) {
         assert.equal(await prompt.innerText(), question.explain);
         assert.equal(await card.locator('#wq-hint').innerText(), correct ? 'Верно' : 'Разбор ответа');
         assert.match(await options.filter({ hasText: question.a[0] }).innerText(), /ВЕРНО/i);
+        if (!correct) assert.match(await options.filter({ hasText: question.a[1] }).innerText(), /ТВОЙ ВЫБОР/i);
         await visibleOnScreen(page, prompt);
         await page.waitForFunction(id => game.wqShown?.story?.id === id && game.wqShown.answered, question.id);
         const signed = await page.evaluate(id => Boolean(JSON.parse(localStorage.getItem('pmb_profile')).quiz?.[id]), question.id);
