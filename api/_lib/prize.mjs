@@ -24,6 +24,21 @@ export function checkChain(events, cfg) {
     return { ok: true };
 }
 
+// HSETNX оставляет первую метку события навсегда. При повторной доставке ждём,
+// пока сервер сможет записать событие с допустимой меткой. Время клиента не участвует.
+function waitForChainEvent(event, events, cfg, now) {
+    const index = cfg.chain.indexOf(event);
+    if (index <= 0 || events[event]) return;
+    const previous = cfg.chain[index - 1];
+    if (!events[previous]) return { error: "chain", reason: "missing:" + previous };
+    const stepWait = events[previous] + cfg.minStepSec * 1000 - now;
+    const first = cfg.chain[0];
+    if (!events[first]) return { error: "chain", reason: "missing:" + first };
+    const totalWait = index === cfg.chain.length - 1 ? events[first] + cfg.minTotalSec * 1000 - now : 0;
+    const retryAfterMs = Math.max(stepWait, totalWait);
+    if (retryAfterMs > 0) return { error: "chain", reason: "too_fast:" + (totalWait > stepWait ? "total" : event), retryAfterMs };
+}
+
 export async function handle(action, body, { store, env = process.env, now = Date.now(), rng, fetchImpl = fetch, takenOf = (st) => st.taken() }) {
     const cfg = prizeConfig(env);
     const counter = async () => { const taken = Math.min(cfg.total, await takenOf(store)); return { total: cfg.total, taken, left: cfg.total - taken }; };
@@ -42,6 +57,10 @@ export async function handle(action, body, { store, env = process.env, now = Dat
     if (action === "event") {
         const ev = String(body.event || "");
         if (!EVENT_RE.test(ev)) return { status: 400, json: { error: "bad_event" } };
+        if (body.checkTiming === true && cfg.chain.indexOf(ev) > 0) {
+            const wait = waitForChainEvent(ev, await store.events(who.id), cfg, now);
+            if (wait) return { status: 409, json: wait };
+        }
         await store.addEvent(who.id, ev, now);
         return { status: 200, json: { ok: true } };
     }
@@ -52,7 +71,9 @@ export async function handle(action, body, { store, env = process.env, now = Dat
         if (!amount) return { status: 400, json: { error: "bad_key" } };
         if (key.startsWith("boss:")) {
             const ch = key.slice(5), started = (await store.events(who.id))[`run:${ch}`];
-            if (!started || now - started < BOSS_MIN_RUN_SEC(env) * 1000) return { status: 403, json: { error: "chain", reason: `missing:run:${ch}` } };
+            if (!started) return { status: 403, json: { error: "chain", reason: `missing:run:${ch}` } };
+            const retryAfterMs = started + BOSS_MIN_RUN_SEC(env) * 1000 - now;
+            if (retryAfterMs > 0) return { status: 403, json: { error: "chain", reason: `missing:run:${ch}`, retryAfterMs } };
             // главы только по порядку: иначе финал и бонус за сюжет забирались скриптом без первых двух боссов
             if (Number(ch) > 1 && !(await store.rewards(who.id))[`boss:${Number(ch) - 1}`]) return { status: 403, json: { error: "chain", reason: `missing:boss:${Number(ch) - 1}` } };
         }

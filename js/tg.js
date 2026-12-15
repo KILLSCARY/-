@@ -95,13 +95,24 @@ export const tg = {
     // Профиль игрока (кошелёк, покупки) — JSON с отметкой времени t; из локальной и облачной копии берём свежую
     // локальная копия — сразу, без ожидания; облачная — потом, если она свежее (см. Profile)
     localProfile() {
-        try { return JSON.parse(localStorage.getItem("pmb_profile") || "null"); } catch { return null; }
+        try {
+            const id = this.user?.id;
+            if (!id) return JSON.parse(localStorage.getItem("pmb_profile") || "null");
+            const key = "pmb_profile:" + id;
+            let raw = localStorage.getItem(key);
+            if (!raw && !localStorage.getItem("pmb_legacy_profile_owner")) {
+                raw = localStorage.getItem("pmb_profile");
+                if (raw) localStorage.setItem(key, raw);
+                localStorage.setItem("pmb_legacy_profile_owner", String(id));
+            }
+            return JSON.parse(raw || "null");
+        } catch { return null; }
     },
 
-    // ждём облако без таймаута: если не дождаться и записать поверх, старая копия с этого телефона затрёт свежую
+    // undefined при таймауте оставляет облачные записи выключенными до успешного повторного чтения.
     async cloudProfile() {
         if (!atLeast("6.9")) return null;
-        const raw = await cloudGet("pmb_profile", 0);
+        const raw = await cloudGet("pmb_profile");
         if (raw == null) return raw;
         try { return JSON.parse(raw); } catch { return undefined; }
     },
@@ -109,7 +120,8 @@ export const tg = {
     // cloud: false — только в память телефона (пока облачная копия не прочитана)
     saveProfile(data, { cloud = true } = {}) {
         const text = JSON.stringify(data);
-        try { localStorage.setItem("pmb_profile", text); } catch {}
+        const key = this.user?.id ? "pmb_profile:" + this.user.id : "pmb_profile";
+        try { localStorage.setItem(key, text); } catch {}
         if (cloud && atLeast("6.9")) wa.CloudStorage.setItem("pmb_profile", text, () => {});
     },
 

@@ -631,6 +631,14 @@ export class Hub {
         if (ch.done) {
             $("chapter-place-btn").onclick = () => this.game.checkPrizePlace();
             this.game.renderPrizePlace();
+        } else if (prize.online && Object.values(this.p.data.bossSync || {}).some(step => step.won && !step.rewardAck)) {
+            const note = document.createElement("div");
+            note.className = "card card-note";
+            note.innerHTML = '<div class="card-main"><h3>Награда за главу</h3><p>Золото поступит, когда сервер подтвердит прохождение.</p><button class="btn-small" id="chapter-reward-btn">Проверить награду</button></div>';
+            $("chapter-list").prepend(note);
+            const retry = $("chapter-reward-btn");
+            retry.disabled = !!this.game.bossDelivery;
+            retry.onclick = () => { retry.disabled = true; this.game.syncBossRewards(); };
         }
         const play = $("chapter-play");
         if (play) play.onclick = () => { this.tab("run"); this.game.start(); };

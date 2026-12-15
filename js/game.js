@@ -2,6 +2,7 @@
 // прыгает через баки, подкатывается под «блокировки» и объезжает тачки.
 
 import { questAdd } from "./quests.mjs";
+import { bossEntry, restoreBossJournal, needsBossSync, deliverBossRewards } from "./boss-sync.mjs";
 import { HERO_QUIRKS, TRUCKS, BOOST_TIME, NPCS, FREE_BOSS, NIKITA_BAG, bagLoot, bagRisk, NIKITA_PEEL, BALANCE, LINKS, DEATH_TEXT, TIPS, BOOT_TIPS, CHARACTERS, VIETNAM,QUALITY, QUALITY_TIERS, HERO_PERKS, UPGRADES, APPEAL_PRICE, APPEAL_ENABLED, CHAPTERS, POWERUPS, WALLS, QUESTIONS, CLIENT_TYPES, LANE_LABELS, WIND, VENT, HERO_SKILLS, BOSS, CHAPTER_BOSSES, BOSS_FIGHT, ARCHES, POLICE_OFFICER, CHASER, SKY, HERO_LINES, CHASER_LINES, BOOSTS, BOOST_LIMIT, STORIES, FIGHTERS, GORILLA, CHASE_GRUDGE, LOOK2, HEAT_AFTER, CINE, SOUNDS, CHASERS, heroFighter, GORILLA_HINT_CH2, CARDS, CARD_SHOP, CARD_DASH, LETTERS, CONTINUE_TIME, INTRO_CHASE } from "./config.js";
 import { CURVE, curveUniform, curveSide } from "./curve.js";
 import { RecordScreen } from "./record-screen.js";
@@ -306,7 +307,8 @@ class Game {
         this.hub.render(); // кошелёк и плитки — сразу из локальной копии
         this.profile.ready.then(() => {
             this.syncRewards().catch((error) => console.warn("Синхронизация наград недоступна", error));
-            if (["pending", "retry"].includes(this.profile.data.placeClaim)) this.checkPrizePlace();
+            if (prize.online) restoreBossJournal(this.profile, STORIES, STORY_ROUTES);
+            this.resumePrizeSync();
             if (!this.profile.owns(this.heroId)) this.selectHero(CHARACTERS[0].id);
             this.hub.render();
             for (const g of this.profile.granted || []) { // разовое начисление (GRANTS) — сказать, что пришло (валюта одна — USDT)
@@ -315,6 +317,7 @@ class Game {
             // После облака и загрузки: комикс Гориллы, затем выбор режима (после сюжета) и ежедневная награда
             setTimeout(() => this.hub.showWelcome(), 1200);
         });
+        window.addEventListener("online", () => this.profile.retryCloud().then(() => this.resumePrizeSync()));
 
         this.setupInput();
         this.setupUI();
@@ -712,7 +715,7 @@ class Game {
         const chapterStory = this.story;
         if (chapterStory && this.profile.data.storyBoss === chapterStory.id) {
             this.audio.unlock();
-            prize.event(`run:${chapterStory.id}`);
+            this.recordStoryStart(chapterStory.id);
             return this.enterStoryRoute(chapterStory);
         }
         if (chapterStory) {
@@ -762,7 +765,7 @@ class Game {
         const run = this.runId = (this.runId || 0) + 1;
         this.audio.unlock();
         this.resetRun();
-        if (this.questions && this.story) prize.event(`run:${this.story.id}`); // сервер сам засекает начало забега главы
+        if (this.questions && this.story) this.recordStoryStart(this.story.id);
         this.cardRunId = null; // «Карта»: сервер засекает старт забега и сам считает лимит карт
         prize.cardRun().then((r) => {
             if (this.runId !== run || !r?.runId) return;
@@ -1266,9 +1269,15 @@ class Game {
                 this.pause();
                 cancelAnimationFrame(this.frameRequest);
                 this.frameRequest = null;
-            } else this.wakeLoop();
+            } else {
+                this.wakeLoop();
+                this.profile.ready.then(() => this.resumePrizeSync());
+            }
         });
-        window.addEventListener("pageshow", () => this.wakeLoop());
+        window.addEventListener("pageshow", event => {
+            this.wakeLoop();
+            if (event.persisted) this.profile.ready.then(() => this.resumePrizeSync());
+        });
 
         // музыка меню — с первого касания: раньше браузер звук не даст
         const wake = () => {
@@ -2913,6 +2922,59 @@ class Game {
     }
 
     // Сюжет: вопросы в забеге, выбор пути и решение на остановке.
+    recordStoryStart(id) {
+        if (!prize.online || this.freeBoss) return;
+        const entry = bossEntry(this.profile, id);
+        if (!entry.started) {
+            entry.started = true;
+            this.profile.save();
+        }
+        this.syncBossRewards();
+    }
+
+    resumePrizeSync() {
+        if (!prize.online) return;
+        const d = this.profile.data;
+        if (this.storyDone && (["pending", "retry", "waitingRewards"].includes(d.placeClaim) ||
+            (d.placeClaim === "unverified" && needsBossSync(d)))) {
+            return this.checkPrizePlace();
+        }
+        return this.syncBossRewards();
+    }
+
+    syncBossRewards() {
+        if (this.bossDelivery) return this.bossDelivery;
+        if (!prize.online || !needsBossSync(this.profile.data)) return;
+        clearTimeout(this.bossRetryTimer);
+        this.bossDelivery = (async () => {
+            await this.profile.ready;
+            let result;
+            do {
+                result = await deliverBossRewards(this.profile, prize, STORIES, receipt => {
+                    if (receipt.meta) this.storyReward(receipt);
+                    else this.hub.render();
+                    this.updateChapterReward?.();
+                });
+            } while (result?.ok && needsBossSync(this.profile.data));
+            return result;
+        })().then(result => {
+            if (result?.ok) {
+                this.bossRetryDelay = 0;
+            } else if (navigator.onLine && result?.status !== 401) {
+                // Сервер определяет допустимое время события. При недоступной сети ждём события online.
+                this.bossRetryDelay = Math.min(60000, (this.bossRetryDelay || 2500) * 2);
+                const wait = Math.max(1000, result?.retryAfterMs || this.bossRetryDelay);
+                this.bossRetryTimer = setTimeout(() => this.resumePrizeSync(), wait);
+            }
+            return result;
+        }).finally(() => {
+            this.bossDelivery = null;
+            const retry = $("chapter-reward-btn");
+            if (retry) retry.disabled = false;
+        });
+        return this.bossDelivery;
+    }
+
     // флаги наград с сервера: что уже выдано на этот Telegram ID; повтор неудавшихся по сети запросов
     async syncRewards() {
         if (!this.profile) return;
@@ -2922,9 +2984,16 @@ class Game {
         if (!r?.rewards) return;
         for (const k of Object.keys(r.rewards)) {
             const [kind, id] = k.split(":");
-            if (kind === "boss") (d.bossPaid ||= {})[id] = 1; else (d.quiz ||= {})[id] = 1;
+            if (kind === "boss") {
+                // Свою незакрытую выдачу восстанавливаем из квитанции вместе с суммой.
+                if (!d.bossSync?.[id]?.won) (d.bossPaid ||= {})[id] = 1;
+            } else (d.quiz ||= {})[id] = 1;
         }
-        for (const k of d.rewardRetry?.splice(0) || []) { const g = await prize.reward(k); if (g.granted) this.profile.gift(g.amount); }
+        for (const k of d.rewardRetry?.splice(0) || []) {
+            if (k.startsWith("boss:")) continue; // исторический неидентифицируемый платёж не проводим второй раз
+            const g = await prize.reward(k);
+            if (g.granted) this.profile.gift(g.amount);
+        }
         this.profile.save();
     }
 
@@ -2953,11 +3022,14 @@ class Game {
         this.disposeStoryRoute = showStoryRoute(this, st.id, exit, { preview: true, onExit: exit });
     }
 
-    // «Пройти всё заново»: сюжет, главы, таблички, анкета, значки и награды боссов — с начала; кошелёк остаётся
+    // Повтор сбрасывает сюжет. В Telegram начисления и неподтверждённые победы принадлежат аккаунту.
     resetStory() {
         const d = this.profile.data;
-        Object.assign(d, { story: 0, beaten: 0, earned: 0, quiz: {}, mizBeaten: false, bossPaid: {}, badges: {}, exam: false });
+        Object.assign(d, { story: 0, beaten: 0, earned: 0, quiz: {}, mizBeaten: false, badges: {}, exam: false });
+        if (!prize.online) { delete d.bossPaid; delete d.bossSync; }
         this.placeRequest = null;
+        clearTimeout(this.placeRetryTimer);
+        this.placeRetryCount = 0;
         for (const k of ["storyBoss", "storyRouteDraft", "storyRoutes", "afterPending", "anketa", "anketaOpen", "place", "left", "placeClaim"]) delete d[k];
         delete d.storyIntros;
         delete d.phoneSceneSeen;
@@ -3399,25 +3471,20 @@ class Game {
         d.storyBoss = null;
         d.story = s.chapter;
         if (s.final) d.exam = true;
-        if (CHAPTERS[this.profile.chapter().index]?.boss === s.opponent) this.profile.beatBoss(); // глава босса засчитана
         const paid = (d.bossPaid ||= {})[s.id]; // награда за босса — только за первую победу
-        const bossEvent = prize.event(`boss:${s.opponent}`);
-        let bossReward;
-        if (!paid) {
-            d.bossPaid[s.id] = 1;
-            if (prize.online) { // сумму и «уже выдано» решает сервер: переустановка/чистка профиля не даст второй раз
-                bossReward = prize.reward(`boss:${s.id}`);
-                bossReward.then((r) => {
-                    if (r.granted) this.profile.gift(r.amount);
-                    else if (r.status !== 200) this.profile.gift(s.reward.usdt);
-                    this.storyReward(r);
-                });
-            } else { this.profile.gift(s.reward.usdt); if (s.final) this.storyReward(metaApi.localStory()); }
+        if (prize.online) {
+            Object.assign(bossEntry(this.profile, s.id), { started: true, won: true });
+            if (s.final && !d.place && d.placeClaim !== "soldOut") d.placeClaim = "waitingRewards";
+        } else if (!paid) {
+            this.profile.creditBoss(s.id, s.reward.usdt);
+            if (s.final) this.storyReward(metaApi.localStory());
         }
         if (s.badge) (d.badges ||= {})[s.badge] = 1;
         if (s.after && !d.quiz?.[s.after.id]) d.afterPending = s.id;
         if (s.chase) d.mizBeaten = true;
+        if (CHAPTERS[this.profile.chapter().index]?.boss === s.opponent) this.profile.beatBoss();
         this.profile.save();
+        const bossReward = this.syncBossRewards();
         tg.haptic("success");
         this.audio.play("boost");
         this.audio.music("menu");
@@ -3426,11 +3493,16 @@ class Game {
         this.state = "menu";
         this.renderMenu();
         this.show("menu");
-        if (s.final) return this.showFinal(Promise.all([bossEvent, bossReward]));
+        if (s.final) return this.showFinal(bossReward);
         $("sw-ph").style.backgroundImage = `url(${FIGHTERS[s.opponent].portrait})`;
         $("sw-label").textContent = `${s.name} пройдена`;
         $("sw-title").textContent = branch.label;
-        $("sw-text").textContent = choice.outcome + (paid ? "" : ` Награда за главу: +${fmt(s.reward.usdt)} золота.`);
+        this.updateChapterReward = () => {
+            const credited = this.profile.data.bossPaid?.[s.id];
+            $("sw-text").textContent = choice.outcome + (paid ? "" : credited ? ` Награда за главу: +${fmt(s.reward.usdt)} золота.`
+                : ` Награда ${fmt(s.reward.usdt)} золота ожидает подтверждения сервера.`);
+        };
+        this.updateChapterReward();
         const next = STORIES[this.profile.data.story];
         $("sw-next").textContent = next ? `${next.name}: ${next.title}` : "";
         $("sw-next-text").textContent = next ? `${next.fear}. Пройди маршрут и выбери, как поступить.` : "";
@@ -3466,22 +3538,36 @@ class Game {
     checkPrizePlace(victoryRecorded) {
         const d = this.profile.data;
         if (this.placeRequest || !this.storyDone || !prize.online || d.place || d.placeClaim === "soldOut") return this.placeRequest;
+        clearTimeout(this.placeRetryTimer);
         // Пока сервер записывает победу, другие входы в финал и Сюжет ждут тот же запрос.
-        const request = Promise.resolve(victoryRecorded).then(() => {
-            if (this.placeRequest === request && this.storyDone) return prize.claim();
+        const request = Promise.resolve(victoryRecorded ?? this.syncBossRewards()).then(() => {
+            if (this.placeRequest !== request || !this.storyDone) return;
+            if (needsBossSync(this.profile.data)) return { waitingRewards: true };
+            return prize.claim();
         }).catch(() => null).then(result => {
             if (this.placeRequest !== request) return; // сброс сезона во время запроса
             this.placeRequest = null;
             if (!this.storyDone) return;
             const profile = this.profile.data;
+            if (profile.place > 0) { this.renderPrizePlace(); return; } // пришло из облака во время запроса
             if (Number.isInteger(result?.place) && result.place > 0) {
                 profile.place = result.place;
                 profile.left = Number.isInteger(result.total) && Number.isInteger(result.taken)
                     ? Math.max(0, result.total - result.taken) : result.left;
                 delete profile.placeClaim;
-            } else if (result?.soldOut === true) profile.placeClaim = "soldOut";
+            } else if (result?.waitingRewards) profile.placeClaim = "waitingRewards";
+            else if (result?.soldOut === true) profile.placeClaim = "soldOut";
             else if (result?.status === 403 && result.error === "chain") profile.placeClaim = "unverified";
-            else profile.placeClaim = "retry";
+            else {
+                profile.placeClaim = "retry";
+                const temporary = !result?.status || result.status >= 500 || result.status === 429;
+                const attempt = this.placeRetryCount || 0;
+                if (temporary && navigator.onLine && attempt < 3) {
+                    this.placeRetryCount = attempt + 1;
+                    this.placeRetryTimer = setTimeout(() => this.resumePrizeSync(), [10000, 30000, 60000][attempt]);
+                }
+            }
+            if (profile.place || profile.placeClaim === "soldOut") this.placeRetryCount = 0;
             this.profile.save();
             this.renderPrizePlace();
         });
@@ -3500,6 +3586,7 @@ class Game {
         if (confirmed) text = `Твоё место в первой сотне — №${place}.`;
         else if (soldOut) text = "Все призовые места заняты.";
         else if (!prize.online) text = "Проверка места в первой сотне доступна в Telegram.";
+        else if (needsBossSync(this.profile.data)) text = "Ждём подтверждения наград за главы. Затем проверим призовое место.";
         else if (this.placeRequest) text = "Проверяем твоё место в первой сотне…";
         else if (placeClaim === "unverified") text = "Сервер пока не подтвердил все три главы.";
         else if (placeClaim === "retry") text = "Сейчас не удалось проверить место.";

@@ -81,6 +81,79 @@ test("повтор события не сдвигает первую метку 
     assert.equal((await run(store, "claim", { initData: d }, T0 + 300_000)).json.place, 1);
 });
 
+test("повтор после обрыва ждёт серверного времени до записи события", async () => {
+    const store = memoryStore(), id = 79, initData = init(id);
+    const config = { ...env, PRIZE_CHAIN: "run:1,boss:mizulina,boss:pavel" };
+    const record = (event, elapsed) => handle("event", { initData, event, checkTiming: true },
+        { store, env: config, now: T0 + elapsed });
+    const events = () => store.events(String(id));
+    const missing = await record("boss:pavel", 0);
+    assert.equal(missing.status, 409);
+    assert.equal(missing.json.reason, "missing:boss:mizulina");
+    assert.ok(!(await events())["boss:pavel"]);
+    assert.equal((await record("run:1", 0)).status, 200);
+    const early = await record("boss:mizulina", 10_000);
+    assert.equal(early.json.retryAfterMs, 20_000);
+    assert.ok(!(await events())["boss:mizulina"]);
+    assert.equal((await record("boss:mizulina", 30_000)).status, 200);
+    const total = await record("boss:pavel", 60_000);
+    assert.equal(total.status, 409);
+    assert.equal(total.json.retryAfterMs, 60_000);
+    assert.ok(!(await events())["boss:pavel"]);
+    await record("boss:pavel", 120_000);
+    await record("boss:pavel", 130_000);
+    assert.equal((await events())["boss:pavel"], T0 + 120_000);
+});
+
+test("сервер сообщает, когда можно повторить слишком раннюю выплату", async () => {
+    const store = memoryStore(), initData = init(78);
+    await run(store, "event", { initData, event: "run:1" }, T0);
+    const reward = await run(store, "reward", { initData, key: "boss:1" }, T0 + 1000);
+    assert.equal(reward.status, 403);
+    assert.equal(reward.json.retryAfterMs, 29_000);
+    assert.deepEqual(await store.rewards("78"), {});
+});
+
+test("три победы из очереди без сети восстанавливают строгую цепочку и одно место", async () => {
+    const { deliverBossRewards } = await import("../js/boss-sync.mjs");
+    const id = "81", initData = init(81), store = memoryStore();
+    const stories = ["mizulina", "cop", "pavel"].map((opponent, i) => ({ id: i + 1, opponent }));
+    const chain = stories.flatMap(s => ["run:" + s.id, "boss:" + s.opponent]);
+    const config = { ...env, PRIZE_CHAIN: chain.join(","), PRIZE_MIN_TOTAL_SEC: "300" };
+    let now = T0;
+    const send = async (action, data = {}) => {
+        const { status, json } = await handle(action, { ...data, initData }, { store, env: config, now });
+        return { status, ...json };
+    };
+    const wallet = { data: { usdt: 0, bossPaid: {}, bossSync: {} }, save() {},
+        creditBoss(id, amount) {
+            if (this.data.bossPaid[id]) return false;
+            this.data.bossPaid[id] = 1;
+            this.data.usdt += amount;
+            return true;
+        } };
+    for (const story of stories) wallet.data.bossSync[story.id] = { started: true, won: true };
+    const api = { event: (event, checkTiming) => send("event", { event, checkTiming }),
+        reward: key => send("reward", { key }) };
+    let result;
+    for (let attempt = 0; attempt < 12; attempt++) {
+        result = await deliverBossRewards(wallet, api, stories, () => {});
+        if (result.ok) break;
+        assert.ok(result.retryAfterMs > 0);
+        assert.equal((await send("claim")).status, 403);
+        now += result.retryAfterMs; // Имитируем прошедшее на сервере время.
+    }
+    assert.ok(result.ok);
+    assert.equal(wallet.data.usdt, 21000);
+    assert.deepEqual(await store.rewards(id), { "boss:1": 3000, "boss:2": 6000, "boss:3": 12000 });
+    const stamps = await store.events(id);
+    for (let i = 1; i < chain.length; i++) assert.ok(stamps[chain[i]] - stamps[chain[i - 1]] >= 30_000);
+    assert.ok(stamps["boss:pavel"] - stamps["run:1"] >= 300_000);
+    assert.equal((await send("claim")).place, 1);
+    assert.equal((await send("claim")).place, 1);
+    assert.equal(await store.taken(), 1);
+});
+
 test("сотня разобрана → soldOut без места", async () => {
     const store = memoryStore();
     const small = { ...env, PRIZE_TOTAL: "2" };

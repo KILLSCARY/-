@@ -3,15 +3,27 @@
 import { tg } from "./tg.js";
 
 const API = "/api/prize";
-const post = (body) => fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, initData: tg.initData }) })
-    .then((r) => r.json().then((j) => ({ status: r.status, ...j }))).catch(() => ({ status: 0, error: "network" }));
+const STORY_TIMEOUT_MS = 15000;
+async function post(body, timed = false) {
+    const controller = timed ? new AbortController() : null;
+    const timer = controller && setTimeout(() => controller.abort(), STORY_TIMEOUT_MS);
+    try {
+        const response = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...body, initData: tg.initData }), signal: controller?.signal });
+        return { status: response.status, ...await response.json() };
+    } catch {
+        return { status: 0, error: controller?.signal.aborted ? "timeout" : "network" };
+    } finally {
+        if (controller) clearTimeout(timer);
+    }
+}
 
 export const prize = {
     get online() { return Boolean(tg.initData); },
-    event(event) { if (tg.initData) return post({ action: "event", event }); },
+    event(event, checkTiming = false) { if (tg.initData) return post({ action: "event", event, ...(checkTiming && { checkTiming }) }, checkTiming); },
     // { status, amount, granted } — granted:false значит уже выдано раньше
-    reward(key) { return tg.initData ? post({ action: "reward", key }) : Promise.resolve({ status: 0, error: "no_telegram" }); },
-    rewards() { return tg.initData ? post({ action: "rewards" }) : Promise.resolve(null); },
+    reward(key) { return tg.initData ? post({ action: "reward", key }, key.startsWith("boss:")) : Promise.resolve({ status: 0, error: "no_telegram" }); },
+    rewards() { return tg.initData ? post({ action: "rewards" }, true) : Promise.resolve(null); },
     async counter() { // POST: подпись не должна попадать в адрес запроса и журналы
         const r = await post({ action: "counter" });
         return r.status === 200 ? r : null;
@@ -38,7 +50,7 @@ export const prize = {
     runScore(runId, distance, usdt, hero) { return tg.initData && runId ? post({ action: "runscore", runId, hero, distance: Math.floor(distance), usdt: Math.floor(usdt) }) : Promise.resolve(null); },
     // заявка на разбор: сервер отправляет её менеджерам; очки за «разбор» — только после доставки
     apply(lead) { return tg.initData ? post({ action: "apply", ...lead }) : Promise.resolve({ status: 0, error: "no_telegram" }); },
-    claim() { return tg.initData ? post({ action: "claim" }) : Promise.resolve({ status: 401, error: "no_telegram" }); },
+    claim() { return tg.initData ? post({ action: "claim" }, true) : Promise.resolve({ status: 401, error: "no_telegram" }); },
     // проверка действий: подписан ли на канал (спрашивает бот) и сколько друзей пришло по личной ссылке (+ сама ссылка)
     subcheck() { return tg.initData ? post({ action: "subcheck" }) : Promise.resolve({ status: 0, error: "no_telegram" }); },
     refs() { return tg.initData ? post({ action: "refs" }) : Promise.resolve({ status: 0, error: "no_telegram" }); },

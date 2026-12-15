@@ -39,10 +39,17 @@ export class Profile {
         // Пока облачная копия не прочитана, сохраняем только в телефон. Облако свежее того, с чем мы стартовали, —
         // берём его, но то, что игрок успел заработать и купить за это время, переносим поверх.
         this.synced = false;
-        const start = JSON.parse(JSON.stringify(this.data)); // не structuredClone: его нет в старых WebView iOS
+        this.cloudBase = JSON.parse(JSON.stringify(this.data)); // старые WebView iOS без structuredClone
+        this.retryCloud();
+    }
+
+    retryCloud() {
+        if (this.synced || this.readingCloud) return this.ready;
+        this.readingCloud = true;
         this.ready = tg.cloudProfile().then((cloud) => {
             // Ошибка Telegram не означает пустой профиль: локальная игра доступна, облачную копию не перезаписываем.
             if (cloud === undefined) return;
+            const start = this.cloudBase;
             this.synced = true;
             if ((cloud?.t || 0) > (start.t || 0)) {
                 const mine = this.data;
@@ -50,11 +57,14 @@ export class Profile {
                 if (mine.t !== start.t) {
                     this.carry(start, mine);
                     this.save();
-                } else tg.saveProfile(this.data, { cloud: false });
-            } else if (this.data.t !== cloud?.t) this.save();
+                } else if (this.mergeBossProgress(mine)) this.save();
+                else tg.saveProfile(this.data, { cloud: false });
+            } else if (this.mergeBossProgress(cloud) || this.data.t !== cloud?.t) this.save();
             // разовые начисления — только после облака: отметка о выданном могла прийти оттуда (другой телефон)
             this.granted = this.applyGrants();
-        });
+            this.cloudBase = null;
+        }).finally(() => { this.readingCloud = false; });
+        return this.ready;
     }
 
     // разовые начисления из GRANTS, которых этот аккаунт ещё не получал; возвращает выданные. Валюта одна — USDT
@@ -80,6 +90,59 @@ export class Profile {
             this.data.trx = 0;
         }
         migrateStory(this.data);
+    }
+
+    // У победы несколько необратимых шагов. Снимок с более новым временем может ещё
+    // не содержать серверного ответа, который успел получить другой телефон.
+    mergeBossProgress(other) {
+        if (!other) return false;
+        const d = this.data;
+        let changed = false;
+        for (const chapter of [1, 2, 3]) {
+            const source = other.bossSync?.[chapter];
+            if (!source) continue;
+            const local = ((d.bossSync ||= {})[chapter] ||= {});
+            if (source.won && !local.won && other.story >= chapter && d.story < chapter) {
+                d.story = chapter;
+                d.beaten = Math.max(d.beaten || 0, chapter);
+                if (other.mizBeaten) d.mizBeaten = true;
+                if (chapter === 3 && other.exam) d.exam = true;
+                if (d.storyBoss <= chapter) delete d.storyBoss;
+                if (d.storyRouteDraft?.chapter <= chapter) delete d.storyRouteDraft;
+                if (other.storyRoutes?.[chapter]) (d.storyRoutes ||= {})[chapter] = { ...other.storyRoutes[chapter] };
+            }
+            if (source.gold > 0 && !d.bossPaid?.[chapter]) {
+                d.usdt += source.gold;
+                (d.bossPaid ||= {})[chapter] = 1;
+                changed = true;
+            }
+            for (const field of ["started", "runAck", "won", "bossAck", "rewardAck", "gold"]) {
+                if (source[field] && !local[field]) {
+                    local[field] = source[field];
+                    changed = true;
+                }
+            }
+        }
+        if (other.place > 0 && !d.place) {
+            d.place = other.place;
+            d.left = other.left;
+            delete d.placeClaim;
+            changed = true;
+        } else if (!d.place && other.placeClaim && (!d.placeClaim || other.placeClaim === "soldOut") && d.placeClaim !== other.placeClaim) {
+            d.placeClaim = other.placeClaim;
+            changed = true;
+        }
+        return changed;
+    }
+
+    creditBoss(chapter, amount) {
+        const d = this.data;
+        if (d.bossPaid?.[chapter]) return false;
+        (d.bossPaid ||= {})[chapter] = 1;
+        ((d.bossSync ||= {})[chapter] ||= {}).gold = amount;
+        d.usdt += amount;
+        this.save();
+        return true;
     }
 
     // Переносим локальные изменения поверх более свежего облачного профиля.
@@ -111,7 +174,15 @@ export class Profile {
         d.storyIntros = { ...(d.storyIntros || {}), ...(now.storyIntros || {}) };
         d.phoneSceneSeen = !!(d.phoneSceneSeen || now.phoneSceneSeen);
         d.chapterScenes = { ...(d.chapterScenes || {}), ...(now.chapterScenes || {}) };
-        for (const k of ["usdt", "earned", "chests", "cards", "x2runs"]) {
+        // Остальные заработки и покупки переносим дельтой. Каждая выплата босса
+        // добавляется отдельно по квитанции, иначе она может попасть в дельту дважды.
+        let walletDelta = (now.usdt || 0) - (was.usdt || 0);
+        for (const [chapter, sync] of Object.entries(now.bossSync || {})) {
+            if (sync.gold && !was.bossSync?.[chapter]?.gold) walletDelta -= sync.gold;
+        }
+        this.mergeBossProgress(now);
+        d.usdt = Math.max(0, d.usdt + walletDelta);
+        for (const k of ["earned", "chests", "cards", "x2runs"]) {
             d[k] = Math.max(0, (d[k] || 0) + (now[k] || 0) - (was[k] || 0));
         }
         for (const id of Object.keys(d.next)) {
