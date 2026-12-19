@@ -54,6 +54,11 @@ export class Hub {
         this.guide = new GorillaGuide(this);
         this.voices = new HeroVoices(this); // ГС-отзывы в карточках героев
         this.learn = new Learn(this); // «Тренажёр»: уроки и мини-игры про биржу
+        // Предзагружаем интро во время загрузочного экрана, чтобы на 100% открыть его без мигания меню
+        if (this.shouldShowIntro()) {
+            this.introMod = import("./intro.js").then((m) => { this.showIntroFn = m.showIntro; return m; }).catch(() => null);
+            const pre = new Image(); pre.src = "img/intro/skyline.jpg";
+        }
         const daily = $("daily");
         daily.addEventListener("keydown", (e) => {
             if (e.key === "Tab") e.preventDefault(); // у окна одно действие
@@ -233,18 +238,37 @@ export class Hub {
         if (this.current === "settings") this.renderSettings();
     }
 
-    // Сначала комикс, затем обычные окна входа. Ждём загрузку и не перекрываем другие диалоги.
+    shouldShowIntro() {
+        const forceIntro = /[?&]intro=1/.test(location.search) && !this.introForced;
+        return forceIntro || (!this.p.data.introSeen && !this.guide.done);
+    }
+
+    // Вызывается в bootWatch ровно на 100% загрузки, до исчезновения #boot: интро появляется без мигания меню
+    async startBootIntro() {
+        if (this.introOpen || this.guide.active || this.game.state !== "menu") return false;
+        if (!this.shouldShowIntro()) return false;
+        this.introForced = true;
+        if (!this.showIntroFn) {
+            try {
+                const m = await (this.introMod || import("./intro.js"));
+                if (m?.showIntro) this.showIntroFn = m.showIntro;
+            } catch {}
+        }
+        this.playIntro();
+        return true;
+    }
+
+    // Сначала интро (если ещё не запущено на 100% загрузки), затем комикс и ежедневная награда.
     showWelcome() {
         clearTimeout(this.welcomeTimer);
-        if (this.guide.active || this.game.state !== "menu") return;
+        if (this.guide.active || this.introOpen || this.game.state !== "menu") return;
         if (document.getElementById("boot")) {
             this.welcomeTimer = setTimeout(() => this.showWelcome(), 250);
             return;
         }
         // Новый игрок сначала видит интро: заставка, экран блокировки и переписка (js/intro.js).
         // «Начать забег» сразу запускает первую главу, «Пропустить» — обычный вход с комиксом Гориллы.
-        const forceIntro = /[?&]intro=1/.test(location.search) && !this.introForced;
-        if (forceIntro || (!this.p.data.introSeen && !this.guide.done)) { this.introForced = true; this.playIntro(); return; }
+        if (this.shouldShowIntro()) { this.introForced = true; this.playIntro(); return; }
         const after = () => this.showDaily();
         if (this.guide.done) { after(); return; }
         if (!this.guide.start({ onFinish: after })) this.welcomeTimer = setTimeout(() => this.showWelcome(), 300);
@@ -253,16 +277,21 @@ export class Hub {
     playIntro() {
         if (this.introOpen) return;
         this.introOpen = true;
-        import("./intro.js")
-            .then(({ showIntro }) => showIntro())
+        const done = (how) => {
+            this.introOpen = false;
+            this.p.data.introSeen = true;
+            this.p.save();
+            if (how === "run" && this.game.state === "menu") { this.game.audio.unlock?.(); this.game.start(); }
+            else this.showWelcome();
+        };
+        if (this.showIntroFn) {
+            this.showIntroFn().catch((error) => { console.warn("Интро не запустилось", error); return "skip"; }).then(done);
+            return;
+        }
+        (this.introMod || import("./intro.js"))
+            .then((m) => { this.showIntroFn = m.showIntro; return m.showIntro(); })
             .catch((error) => { console.warn("Интро не запустилось", error); return "skip"; })
-            .then((how) => {
-                this.introOpen = false;
-                this.p.data.introSeen = true;
-                this.p.save();
-                if (how === "run" && this.game.state === "menu") { this.game.audio.unlock?.(); this.game.start(); }
-                else this.showWelcome();
-            });
+            .then(done);
     }
 
     // ---- настройки: музыка, звуки, вибрация, графика (хранятся в телефоне) ----
@@ -294,7 +323,7 @@ export class Hub {
         box.insertAdjacentHTML("beforeend", `<div class="card set-row set-q"><div class="card-main"><h3>Советы Гориллы</h3><p>Короткий комикс: где герои, награды и как играть.</p>
             <button id="btn-replay-guide" class="btn-small btn-ghost">Показать обучение</button></div></div>`);
         $("btn-replay-guide").onclick = () => this.guide.start({ replay: true });
-        box.insertAdjacentHTML("beforeend", `<div class="card set-row set-q"><div class="card-main"><h3>Интро</h3><p>Заставка и переписка с Алиной, Павлом и Гориллой, как при первом запуске.</p>
+        box.insertAdjacentHTML("beforeend", `<div class="card set-row set-q"><div class="card-main"><h3>Интро</h3><p>Заставка и переписка с Наташей Инфокоуч, Павлом и Гориллой, как при первом запуске.</p>
             <button id="btn-replay-intro" class="btn-small btn-ghost">Показать интро</button></div></div>`);
         $("btn-replay-intro").onclick = () => this.playIntro();
         // на время теста: сразу в бой с любым боссом, все герои; и «пройти всё заново»

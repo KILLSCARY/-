@@ -1925,8 +1925,10 @@ class Game {
             if ((hero && quiet && now - t0 > 900) || now - t0 > 15000) {
                 draw(1);
                 // шейдеры всей сцены — сейчас, под экраном загрузки, а не первым кадром меню
-                setTimeout(() => {
+                setTimeout(async () => {
                     try { this.renderer.compile(this.scene, this.camera); } catch {}
+                    // Если новому игроку нужно интро — монтируем его сразу под #boot, чтобы при 100% не мигало меню
+                    try { await this.hub?.startBootIntro?.(); } catch {}
                     boot.classList.add("out");
                     setTimeout(() => boot.remove(), 500);
                 }, 50);

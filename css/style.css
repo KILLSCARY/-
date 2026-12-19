@@ -1554,8 +1554,8 @@ button.shelf { border: 0; padding: 0; background: transparent; color: inherit; }
     background: radial-gradient(70% 50% at 50% 45%, rgba(18, 168, 152, .22), rgba(5, 5, 7, 0) 70%), #050507; color: #fff; transition: opacity .45s ease; }
 .boot.out { opacity: 0; pointer-events: none; }
 .boot-kick { margin: 0; font: 700 12px var(--font-ui, sans-serif); letter-spacing: .2em; text-transform: uppercase; color: var(--red, #12a898); }
-.boot-title { margin: 0 0 10px; font: 900 34px/1 var(--font-display, sans-serif); text-transform: uppercase; }
-.boot-title span { display: block; margin-top: 6px; color: transparent; -webkit-text-stroke: 1.5px var(--red, #12a898); font-size: 42px; }
+.boot-title { margin: 0 0 10px; font: 900 clamp(24px, 7.6vw, 34px)/1 var(--font-display, sans-serif); text-transform: uppercase; }
+.boot-title span { display: block; margin-top: 6px; color: transparent; -webkit-text-stroke: 1.5px var(--red, #12a898); font-size: clamp(24px, 8.2vw, 42px); }
 /* прогресс: крупные проценты и полоска из десяти делений (последние три — золотые), под ней — что грузим и подсказка */
 .boot-pct { margin: 8px 0 0; font: 900 56px/1 var(--font-display, sans-serif); font-variant-numeric: tabular-nums; color: #fff; }
 .boot-pct small { font-size: 24px; color: rgba(255, 255, 255, .55); }
