@@ -23,6 +23,9 @@ const { playChapterRoute } = require('./story-route-steps.cjs');
         await page.route(/\/api\//, route => route.fulfill({ json: {} }));
         const session = await page.context().newCDPSession(page);
         await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8099/', { waitUntil: 'domcontentloaded' });
+        // Новый игрок сначала видит интро с перепиской — здесь проверяем обычный вход, поэтому пропускаем его
+        await page.getByRole('button', { name: 'Пропустить интро' }).tap();
+        await page.locator('#pmb-intro').waitFor({ state: 'detached' });
         await page.locator('#guide-next').waitFor();
         for (let i = 0; i < 3; i++) {
             console.log('Обучение:', await page.locator('#guide-title').innerText());

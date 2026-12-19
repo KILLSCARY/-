@@ -3033,6 +3033,7 @@ class Game {
         for (const k of ["storyBoss", "storyRouteDraft", "storyRoutes", "afterPending", "anketa", "anketaOpen", "place", "left", "placeClaim"]) delete d[k];
         delete d.storyIntros;
         delete d.phoneSceneSeen;
+        delete d.introSeen;
         delete d.chapterScenes;
         this.profile.save();
         this.renderMenu();

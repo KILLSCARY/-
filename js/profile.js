@@ -173,6 +173,7 @@ export class Profile {
         d.legacyPhrases = [...new Set([...(d.legacyPhrases || []), ...(now.legacyPhrases || [])])];
         d.storyIntros = { ...(d.storyIntros || {}), ...(now.storyIntros || {}) };
         d.phoneSceneSeen = !!(d.phoneSceneSeen || now.phoneSceneSeen);
+        d.introSeen = !!(d.introSeen || now.introSeen);
         d.chapterScenes = { ...(d.chapterScenes || {}), ...(now.chapterScenes || {}) };
         // Остальные заработки и покупки переносим дельтой. Каждая выплата босса
         // добавляется отдельно по квитанции, иначе она может попасть в дельту дважды.
