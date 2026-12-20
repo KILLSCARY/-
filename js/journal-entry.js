@@ -6,11 +6,14 @@ export let activeJournal = null;
 
 export function openJournal() {
     if (activeJournal) return activeJournal;
-    let view, timer, watchdog, delayed = false;
+    let view, timer, watchdog, resolveClosed, delayed = false;
     const session = {
         action: null,
         ready: null,
+        preparing: false,
         starting: false,
+        get outro() { return view.outro; },
+        closed: new Promise(resolve => { resolveClosed = resolve; }),
         slow() {
             if (activeJournal !== session) return;
             clearTimeout(timer);
@@ -24,10 +27,11 @@ export function openJournal() {
             clearTimeout(watchdog);
             view.destroy();
             activeJournal = null;
+            resolveClosed();
         },
     };
     const choose = (action) => {
-        if (activeJournal !== session || session.starting) return;
+        if (activeJournal !== session || session.starting || session.action === action) return;
         session.action = action;
         if (action === "run") window.game?.audio?.unlock();
         clearTimeout(timer);

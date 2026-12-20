@@ -63,7 +63,6 @@
 #journal .actions button:active, #journal .again:active { transform: skewX(-6deg) translateY(4px); box-shadow: rgb(7, 13, 24) 0px 2px; }
 #journal .actions svg, #journal .again svg { width: 7.7cqw; stroke-width: 4; }
 #journal .voted .actions #journal-check { display: flex; }
-#journal .second .bubble { transform: scaleX(-1); }
 #journal .second .who { left: 6%; right: auto; background: var(--mint); transform: rotate(-3deg) skewX(-8deg); }
 #journal .second .balloon { transform: rotate(1.5deg); margin-bottom: 2.4cqh; }
 #journal .second .balloon p { min-height: 2.28em; }
@@ -86,12 +85,10 @@
 #journal .again { margin: 2.6cqh auto 0px; width: 97%; min-height: clamp(46px, 6.7cqh, 58px); font-size: clamp(13px, 3.7cqw, 17px); }
 #journal .again:disabled { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-    #journal .art img { animation: 0.43s ease-out 0s 1 normal both running journal-appear; }
     #journal .cover, #journal .stop { animation: 0.38s cubic-bezier(0.15, 0.83, 0.31, 1.3) 0.08s 1 normal both running journal-impact; }
     #journal .balloon { animation: 0.38s cubic-bezier(0.3, 0.96, 0.29, 1.08) 0.15s 1 normal both running journal-pop; }
     #journal .paper, #journal .market { animation: 0.34s ease-out 0.23s 1 normal both running journal-pop; }
     #journal #journal-foil span svg { animation: 1.65s ease-in-out 0.55s 3 normal none running journal-swipe; }
-    #journal .open .total b { animation: 0.28s ease-out 0s 1 normal both running journal-impact; }
 }
 @keyframes journal-impact {
   0% { scale: 1.45; opacity: 0; }
@@ -100,10 +97,6 @@
 @keyframes journal-pop {
   0% { translate: 0px 20px; opacity: 0; }
   100% { translate: 0px; opacity: 1; }
-}
-@keyframes journal-appear {
-  0% { opacity: 0.13; }
-  100% { opacity: 1; }
 }
 @keyframes journal-swipe {
   0%, 100% { translate: 0px; }
@@ -134,7 +127,7 @@
 #journal .balloon p { min-height: 3.42em; display: block; text-wrap: pretty; font-variation-settings: "wght" 680; }
 #journal .second .balloon p { min-height: 3.42em; }
 #journal .voted:not(.second) .bubble { transform: scaleX(-1); }
-#journal .voted:not(.second) .who { left: 6%; right: auto; background: var(--mint); transform: rotate(-2deg) skewX(-8deg); }
+#journal .voted:not(.second) .who { right: 6%; left: auto; background: var(--gold); transform: rotate(-2deg) skewX(-8deg); }
 #journal #journal-foil { inset: -1px -2px; width: calc(100% + 4px); height: calc(100% + 2px); }
 #journal .steps { flex: 1 1 0%; }
 #journal .steps i { max-width: 9.1cqw; }
@@ -186,35 +179,35 @@
 #journal #journal-talk { margin: 0px -0.8cqw 2.3cqh; transform: rotate(-1.6deg); z-index: 3; }
 #journal #journal-talk.right { transform: rotate(1.7deg); }
 #journal #journal-talk.right .bubble { transform: scaleX(-1); }
-#journal #journal-talk.right .who, #journal #journal-talk.middle .who { left: 6cqw; right: auto; transform: skewX(-7deg) rotate(-4deg); background: var(--mint); }
+#journal #journal-talk.middle .who { transform: skewX(-7deg) rotate(-4deg); }
 #journal #journal-talk.red .who { background: rgb(255, 130, 88); }
 #journal #journal-say { min-height: 3.42em; display: flex; align-items: center; font-variation-settings: "wght" 705; letter-spacing: -0.018em; }
 #journal #journal-say mark { font-variation-settings: "wght" 850; }
 #journal #journal-play { position: relative; z-index: 2; }
 #journal .big, #journal .readout, #journal .charge { display: flex; align-items: center; justify-content: center; min-height: clamp(49px, 7.2cqh, 68px); }
-#journal .big { width: 98%; margin: 0px auto; gap: 2.5cqw; background: var(--gold); color: var(--ink); font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 855; letter-spacing: -0.025em; text-transform: uppercase; transform: skew(-6deg); border-radius: 8px; box-shadow: rgba(255, 255, 255, 0.396) 0px 3px inset, rgb(183, 119, 21) 0px 5px, rgb(1, 8, 23) 0px 7px 0px 3px; transition: transform 0.1s; }
+#journal .big { width: 98%; margin: 0px auto; gap: 2.5cqw; background: var(--gold); color: var(--ink); font: 800 clamp(14px,3.8cqw,18px)/1.08 var(--display); font-variation-settings: "wght" 855; letter-spacing: -0.025em; text-transform: uppercase; transform: skew(-6deg); border-radius: 8px; box-shadow: rgba(255, 255, 255, 0.396) 0px 3px inset, rgb(183, 119, 21) 0px 5px, rgb(1, 8, 23) 0px 7px 0px 3px; transition: transform 0.1s; }
 #journal .big svg { width: 6.5cqw; stroke-width: 3.8; }
 #journal .big.sea { background: var(--mint); box-shadow: rgba(255, 255, 255, 0.408) 0px 3px inset, rgb(10, 140, 124) 0px 5px, rgb(1, 8, 23) 0px 7px 0px 3px; }
 #journal .big:active, #journal .leaf:active { transform: translateY(4px) skew(-6deg); filter: brightness(0.9); }
 #journal .twins { display: flex; gap: 3cqw; padding: 0px 1.1cqw; }
-#journal .readout { font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 680; color: rgb(185, 209, 218); text-align: center; }
-#journal .word { position: absolute; top: calc(7.7cqh + var(--safeT)); left: 6%; color: var(--gold); font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 700; text-transform: uppercase; letter-spacing: -0.04em; -webkit-text-stroke: 0.115em rgb(8, 16, 27); paint-order: stroke; filter: drop-shadow(rgb(7, 9, 19) 3px 4px 0px); transform: rotate(-9deg) skewX(-11deg); }
+#journal .readout { font: 700 clamp(15px,4.35cqw,20px)/1.16 var(--body); font-variation-settings: "wght" 680; color: rgb(185, 209, 218); text-align: center; }
+#journal .word { position: absolute; top: calc(7.7cqh + var(--safeT)); left: 6%; color: var(--gold); font: 700 min(9.3cqw,4.7cqh)/1 var(--cond); font-variation-settings: "wght" 700; text-transform: uppercase; letter-spacing: -0.04em; -webkit-text-stroke: 0.115em rgb(8, 16, 27); paint-order: stroke; filter: drop-shadow(rgb(7, 9, 19) 3px 4px 0px); transform: rotate(-9deg) skewX(-11deg); }
 #journal .word::after { content: ""; position: absolute; bottom: -0.24em; left: -0.15em; width: 112%; height: 0.18em; background: currentcolor; clip-path: polygon(5% 31%, 100% 1%, 27% 62%, 60% 65%, 0px 100%); }
 #journal .clock { left: auto; right: 5.8%; color: rgb(255, 115, 91); transform: rotate(7deg) skewX(-10deg); letter-spacing: 0.02em; }
 #journal .bolt { left: auto; right: 8%; color: rgb(255, 220, 112); transform: rotate(9deg) skewX(-7deg); }
 #journal .run { left: 46%; top: calc(var(--safeT) + 10cqh); color: var(--mint); font-size: min(10.3cqw, 5.1cqh); }
-#journal .spark { width: 6px; height: 13px; position: absolute; background: var(--gold); animation: 0.68s ease-out 0s 1 normal both running journal-fizz; }
-#journal .spark:nth-child(2n+1) { background: var(--mint); height: 8px; }
-#journal .spark:nth-child(3n) { clip-path: polygon(50% 0px, 65% 35%, 100% 50%, 65% 60%, 50% 100%, 38% 60%, 0px 50%, 38% 35%); background: var(--paper); width: 16px; height: 16px; }
+#journal .ink-fleck { z-index: 4; width: 6px; height: 13px; position: absolute; background: var(--gold); animation: 0.49s ease-out 0s 1 normal both running journal-fizz; }
+#journal .ink-fleck:nth-child(2n+1) { background: var(--mint); height: 8px; }
+#journal .ink-fleck:nth-child(3n) { clip-path: polygon(50% 0px, 65% 35%, 100% 50%, 65% 60%, 50% 100%, 38% 60%, 0px 50%, 38% 35%); background: var(--paper); width: 16px; height: 16px; }
 #journal .flyers { position: relative; height: min(46cqw, 22.7cqh); min-height: 119px; }
 #journal .leaf { position: absolute; color: rgb(16, 32, 49); width: 49%; height: 54%; border-radius: 3px; background: var(--paper); padding: 1.75cqw 3cqw; display: flex; flex-direction: column; justify-content: center; gap: 1.3cqw; text-align: left; filter: drop-shadow(rgb(2, 7, 22) 0px 5px 0px) drop-shadow(rgba(0, 0, 0, 0.467) 0px 0px 5px); }
 #journal .leaf::before, #journal .leaf::after { content: ""; position: absolute; top: 0px; bottom: 0px; width: 6px; left: -4px; background: linear-gradient(135deg,transparent 5px,var(--paper) 5px) 0 0/10px 10px,linear-gradient(45deg,transparent 5px,var(--paper) 5px) 0 0/10px 10px; }
 #journal .leaf::after { right: -4px; left: auto; transform: rotate(180deg); }
-#journal .leaf small, #journal .shelf, #journal .radarhead, #journal .from em { font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 760; text-transform: uppercase; letter-spacing: 0.04em; }
+#journal .leaf small, #journal .vault-head, #journal .radarhead, #journal .from em { font: 750 clamp(11px,3.15cqw,14px)/1.15 var(--body); font-variation-settings: "wght" 760; text-transform: uppercase; letter-spacing: 0.04em; }
 #journal .leaf small { display: flex; align-items: center; gap: 6px; color: rgb(72, 82, 93); }
 #journal .leaf small::before { content: ""; width: 1.6cqw; height: 1.6cqw; background: rgb(229, 90, 66); transform: skew(-10deg); }
 #journal .leaf1 small::before { background: rgb(6, 151, 131); }
-#journal .leaf b { font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 825; letter-spacing: -0.05em; white-space: nowrap; }
+#journal .leaf b { font: 800 clamp(16px,4.65cqw,22px)/1.05 var(--display); font-variation-settings: "wght" 825; letter-spacing: -0.05em; white-space: nowrap; }
 #journal .leaf i { height: 1.9cqh; width: 80%; background: repeating-linear-gradient(90deg, currentcolor 0px, currentcolor 2px, transparent 2px, transparent 3px, currentcolor 3px, currentcolor 4px, transparent 4px, transparent 7px, currentcolor 7px, currentcolor 10px, transparent 10px, transparent 13px); }
 #journal .leaf0 { left: 1%; top: 3%; transform: rotate(-8deg); }
 #journal .leaf2 { right: 1%; top: 0px; transform: rotate(7deg); animation-delay: 0.06s; }
@@ -222,8 +215,8 @@
 #journal .leaf.spent { animation: auto ease 0s 1 normal none running none; opacity: 0.38; filter: grayscale(0.85); scale: 0.91; }
 #journal .message { background: rgb(16, 41, 56); border: 1.5px solid rgb(65, 96, 106); border-radius: 20px; box-shadow: rgb(3, 9, 19) 0px 4px 0px; padding: 2.8cqw 3.6cqw; margin: 0px 0px 2.55cqh; }
 #journal .from { display: flex; align-items: center; gap: 2cqw; }
-#journal .from i { display: grid; place-items: center; background: var(--gold); width: 7.6cqw; height: 7.6cqw; border-radius: 50%; font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; color: rgb(8, 32, 48); font-variation-settings: "wght" 810; }
-#journal .from b, #journal .draft, #journal .cost, #journal .charge { font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 690; }
+#journal .from i { display: grid; place-items: center; background: var(--gold); width: 7.6cqw; height: 7.6cqw; border-radius: 50%; font: 800 4cqw/1 var(--display); font-variation-settings: "wght" 810; }
+#journal .from b, #journal .draft, #journal .cost, #journal .charge { font: 690 clamp(16px,4.65cqw,22px)/1.1 var(--body); font-variation-settings: "wght" 690; }
 #journal .from em { margin-left: auto; color: rgb(255, 176, 150); font-size: clamp(10px, 2.55cqw, 12px); }
 #journal .draft { background: rgb(202, 255, 237); color: rgb(10, 35, 48); margin: 2.1cqw 0px 0px auto; padding: 2.5cqw 3.4cqw; border-radius: 14px 14px 3px; width: fit-content; font-variation-settings: "wght" 610; line-height: 1.22; }
 #journal .draft strong { font-variation-settings: "wght" 740; }
@@ -232,32 +225,32 @@
 #journal .swipeCue { color: var(--gold); }
 #journal .radar, #journal .safe { padding: 3.5cqw; background: rgb(17, 45, 54); border: 2px solid rgb(64, 113, 124); box-shadow: rgba(135, 253, 250, 0.173) 0px 2px 0px inset, rgb(2, 11, 19) 0px 4px 0px; border-radius: 16px; position: relative; overflow: hidden; margin-bottom: 2.3cqh; }
 #journal .radar { background-color: rgb(10, 40, 49); background-image: linear-gradient(90deg, rgba(126, 202, 212, 0.08) 1px, transparent 1px), linear-gradient(rgba(126, 202, 212, 0.08) 1px, transparent 1px); background-size: 21px 21px; }
-#journal .radarhead, #journal .shelf { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2.6cqw; }
+#journal .radarhead, #journal .vault-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2.6cqw; }
 #journal .radarhead { color: rgb(101, 249, 209); }
 #journal .radarhead small { font-size: 1em; color: rgb(227, 242, 241); letter-spacing: 0.015em; }
 #journal .radarhead i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: rgb(72, 255, 209); box-shadow: rgb(0, 255, 193) 0px 0px 12px; margin-right: 3px; }
 #journal .offers { display: flex; gap: 2.5cqw; }
 #journal .offer { position: relative; flex: 1 1 0%; padding: 3.8cqw 1cqw; border: 1.5px dashed rgb(133, 190, 197); border-radius: 8px; background: rgb(8, 28, 40); white-space: nowrap; }
-#journal .offer small { color: rgb(198, 222, 227); display: block; font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 650; }
-#journal .offer b { display: block; color: var(--gold); font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 810; letter-spacing: -0.05em; margin-top: 1.8cqw; }
+#journal .offer small { color: rgb(198, 222, 227); display: block; font: 750 clamp(13px,3.6cqw,17px)/1.1 var(--body); font-variation-settings: "wght" 650; }
+#journal .offer b { display: block; color: var(--gold); font: 830 clamp(14px,4.2cqw,19px)/1.06 var(--display); font-variation-settings: "wght" 810; letter-spacing: -0.05em; margin-top: 1.8cqw; }
 #journal .offer svg { display: none; }
 #journal .offer[aria-pressed="true"] { border: 1.5px solid var(--mint); background: rgb(18, 61, 62); }
 #journal .offer[aria-pressed="true"] b { color: rgb(106, 248, 216); }
-#journal .offer[aria-pressed="true"] svg { display: block; position: absolute; right: 0px; top: -2.2cqw; background: var(--mint); color: var(--ink); width: 5.8cqw; border-radius: 100%; padding: 1cqw; box-shadow: rgb(14, 35, 49) 0px 0px 0px 2px; }
+#journal .offer[aria-pressed="true"] svg { display: block; position: absolute; right: 1.8cqw; top: -2.2cqw; background: var(--mint); color: var(--ink); width: 5.8cqw; border-radius: 100%; padding: 1cqw; box-shadow: rgb(14, 35, 49) 0px 0px 0px 2px; }
 #journal .cost { color: rgb(200, 222, 226); padding: 0px 1.4cqw; margin: 0px 0px 1.9cqh; }
 #journal .cost > div { height: clamp(34px, 5.8cqh, 51px); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px dashed rgba(140, 162, 175, 0.48); gap: 2cqw; }
-#journal .cost b { color: var(--mint); font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 820; letter-spacing: -0.04em; }
+#journal .cost b { color: var(--mint); font: 820 clamp(18px,5.25cqw,24px)/1 var(--display); font-variation-settings: "wght" 820; letter-spacing: -0.04em; }
 #journal .charge { color: rgb(33, 15, 27); background: linear-gradient(105deg, rgb(255, 155, 114), rgb(255, 115, 78)); box-shadow: rgb(148, 46, 48) 0px 5px 0px, rgb(2, 9, 22) 0px 7px 0px 3px; border-radius: 9px; justify-content: space-between; width: 97%; margin: auto; padding-inline: 4cqw; transform: translateX(var(--shift,0px)) skew(-5deg); touch-action: none; cursor: ew-resize; }
-#journal .charge b { font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 845; letter-spacing: -0.04em; }
+#journal .charge b { font: 845 clamp(17px,5.15cqw,24px)/1 var(--display); font-variation-settings: "wght" 845; letter-spacing: -0.04em; }
 #journal .charge svg:first-child { width: 6cqw; fill: currentcolor; stroke-width: 1; }
 #journal .charge.ready { filter: brightness(1.2); }
 #journal .safe { background: linear-gradient(145deg, rgb(40, 52, 69), rgb(16, 27, 40)); border-color: rgb(84, 98, 108); }
-#journal .shelf { font-size: clamp(10px, 2.67cqw, 13px); letter-spacing: 0px; color: rgb(230, 236, 237); }
-#journal .shelf b { color: var(--gold); font-size: 1.23em; }
+#journal .vault-head { font-size: clamp(10px, 2.67cqw, 13px); letter-spacing: 0px; color: rgb(230, 236, 237); }
+#journal .vault-head b { color: var(--gold); font-size: 1.23em; }
 #journal .bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2cqw 1cqw; }
 #journal .ingot { position: relative; display: grid; place-items: center; height: clamp(43px, 6.1cqh, 54px); isolation: isolate; color: rgb(97, 53, 15); filter: drop-shadow(rgb(8, 10, 14) 1px 3px 0px); }
 #journal .ingot::before, #journal .ingot i { position: absolute; content: ""; inset: 4% 1% 3%; background: linear-gradient(122deg, rgb(255, 204, 94) 0px, rgb(255, 204, 94) 32%, rgb(255, 183, 62) 33%, rgb(255, 183, 62) 69%, rgb(169, 96, 29) 69%); clip-path: polygon(14% 0px, 90% 0px, 100% 80%, 92% 100%, 3% 100%, 0px 80%); }
-#journal .ingot i { inset: 5% 7% 22%; display: grid; place-items: center; clip-path: polygon(10% 0px, 90% 0px, 100% 100%, 0px 100%); background: linear-gradient(126deg, rgb(255, 239, 174) 0px, rgb(255, 239, 174) 27%, rgb(255, 220, 118) 27%, rgb(255, 220, 118) 43%, rgb(255, 203, 89) 43%); font-style: ; font-variant-ligatures: ; font-variant-caps: ; font-variant-numeric: ; font-variant-east-asian: ; font-variant-alternates: ; font-variant-position: ; font-variant-emoji: ; font-weight: ; font-stretch: ; font-size: ; line-height: ; font-family: ; font-optical-sizing: ; font-size-adjust: ; font-kerning: ; font-feature-settings: ; font-language-override: ; font-variation-settings: "wght" 850; text-shadow: rgb(255, 250, 173) 0px 1px; }
+#journal .ingot i { inset: 5% 7% 22%; display: grid; place-items: center; clip-path: polygon(10% 0px, 90% 0px, 100% 100%, 0px 100%); background: linear-gradient(126deg, rgb(255, 239, 174) 0px, rgb(255, 239, 174) 27%, rgb(255, 220, 118) 27%, rgb(255, 220, 118) 43%, rgb(255, 203, 89) 43%); font: 850 clamp(16px,4.5cqw,21px)/1 var(--display); font-variation-settings: "wght" 850; text-shadow: rgb(255, 250, 173) 0px 1px; }
 #journal .ingot.faded { filter: grayscale(0.88); opacity: 0.65; }
 #journal .ingot.mine { filter: drop-shadow(rgba(255, 201, 67, 0.682) 0px 0px 8px); transform: translateY(-3px); }
 #journal .ingot:active { transform: translateY(2px); }
@@ -272,25 +265,12 @@
 #journal .road { margin-bottom: 2.3cqh; }
 #journal .roadCue { color: var(--mint); }
 @media (prefers-reduced-motion: no-preference) {
-    #journal .extra .art img.reframe { animation: 0.31s ease-out 0s 1 normal both running journal-appear; }
-    #journal .onpage #journal-talk, #journal .onpage #journal-play { animation: 0.34s cubic-bezier(0.27, 0.75, 0.22, 1.05) 0s 1 normal both running journal-pop; }
-    #journal .onpage #journal-play { animation-delay: 0.06s; }
     #journal .word { animation: 0.33s ease-out 0s 1 normal both running journal-impact; }
-    #journal .leaf { animation: 0.52s ease-in-out 0s 2 alternate none running journal-sail; }
     #journal .radar::after { content: ""; position: absolute; pointer-events: none; inset: 0px; background: linear-gradient(100deg, transparent 20%, rgba(101, 239, 218, 0.133) 46%, rgba(146, 255, 249, 0.314) 50%, transparent 54%); animation: 1.65s ease-in-out 0s 2 normal both running journal-sweep; }
     #journal .road::before, #journal .road::after { animation: 0.48s linear 0s 6 normal none running journal-lanes; }
-    #journal .oops { animation: 0.24s ease-out 0s 1 normal none running journal-wiggle; }
-}
-@keyframes journal-wiggle {
-  20%, 70% { translate: -5px; }
-  50% { translate: 5px; }
 }
 @keyframes journal-lanes {
   100% { transform: translateY(30px); }
-}
-@keyframes journal-sail {
-  0% { translate: 0px 3px; }
-  100% { translate: 3px -4px; }
 }
 @keyframes journal-sweep {
   0% { translate: -100%; }
@@ -305,7 +285,7 @@
     #journal #journal-talk { margin-bottom: 1.8cqh; }
     #journal .safe, #journal .radar { padding: 2.5cqw; }
     #journal .bars { gap: 1.1cqw; }
-    #journal .shelf { margin-bottom: 1.5cqw; }
+    #journal .vault-head { margin-bottom: 1.5cqw; }
     #journal .message { margin-bottom: 1.9cqh; }
     #journal .ingot { height: 42px; }
     #journal .word { top: calc(9cqh + var(--safeT)); }
@@ -328,8 +308,7 @@
 #journal #journal-play .draft { min-height: 44px; display: flex; align-items: center; gap: 0.22em; flex-wrap: wrap; }
 #journal #journal-edit strong { white-space: nowrap; }
 #journal #journal-edit { user-select: none; }
-#journal .shelf span { white-space: nowrap; }
-#journal #journal-page[data-art="9"] .shelf span { font-size: clamp(9px, 2.52cqw, 12px); }
+#journal .vault-head span { white-space: nowrap; }
 #journal #journal-page[data-art="8"] #journal-say, #journal #journal-page[data-art="10"] #journal-say { letter-spacing: -0.025em; }
 #journal #journal-page[data-art="8"] .art img { object-position: center 14%; }
 @media (min-height: 660px) {
@@ -392,3 +371,192 @@
     padding-inline: var(--tg-content-safe-area-inset-left, 0px) var(--tg-content-safe-area-inset-right, 0px);
 }
 #journal img { -webkit-user-drag: none; }
+
+/* Поворот листа остаётся позади текста. Предыдущий рисунок не участвует в раскладке. */
+#journal #journal-art-note {
+    position: absolute;
+    top: calc(var(--safeT) + 10cqh);
+    z-index: 6;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 90%;
+    padding: .5em .9em;
+    border-radius: .5rem;
+    color: var(--paper);
+    background: var(--ink);
+    font: 680 16px/1.25 var(--body);
+}
+#journal #journal-art-note button { color: var(--gold); min-height: 44px; }
+#journal .page-turn {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: 0 0 0 4px var(--ink), 0 0 0 9px var(--gold), 0 0 0 13px var(--ink);
+    transform-origin: center;
+    animation: journal-turn .29s cubic-bezier(.47,.02,.15,1) both;
+}
+@keyframes journal-turn {
+    to { transform: translate3d(calc(119% * var(--dir)),0,0) skewX(calc(5deg * var(--dir))); }
+}
+
+/* Бирка и хвост всегда на стороне говорящего. */
+#journal #journal-talk.left .who,
+#journal [data-art="1"]:not(.voted) .who { left: 6cqw; right: auto; }
+#journal #journal-talk.right .who { right: 6cqw; left: auto; }
+#journal #journal-talk.middle .who, #journal .second .who { left: 48%; right: auto; translate: -50% 0; }
+#journal #journal-talk.left .who, #journal .second .who { background: var(--mint); }
+#journal #journal-talk.right .who { background: var(--gold); }
+#journal #journal-page[data-art="11"] #journal-talk.left .who { background: var(--gold); }
+#journal .clock { font-size: min(8.5cqw,4.2cqh); }
+#journal .run { left: auto; right: 6%; color: var(--mint); }
+#journal .from i { color: var(--ink); }
+#journal .twins .big { font-size: clamp(12px,3.55cqw,17px); }
+#journal .leaf0 b { color: #00694e; }
+#journal .leaf2 b { color: #b31f26; }
+#journal .flyers.found { height: min(28cqw,14cqh); min-height: 76px; margin-bottom: 2cqh; }
+#journal .found .leaf { display: none; }
+#journal .found .leaf1 { display: flex; height: 100%; }
+#journal .offer {
+    display: grid;
+    gap: min(.72cqh,1.4cqw);
+    padding-block: min(1.6cqh,3cqw);
+    justify-items: center;
+    font: 650 clamp(13px,3.68cqw,17px)/1.08 var(--body);
+    font-variant-numeric: tabular-nums;
+    color: #ebf9fc;
+}
+#journal .offer b { margin-top: .2em; }
+#journal .offer .gain, #journal .offer[aria-pressed=true] .ask { display: none; }
+#journal .offer .settle { visibility: hidden; }
+#journal .offer[aria-pressed=true] .settle { visibility: visible; }
+#journal .offer[aria-pressed=true] .gain { display: inline; }
+#journal .offer[aria-pressed=false] .settle::after {
+    content: "";
+    visibility: visible;
+    position: absolute;
+    left: 30%;
+    right: 30%;
+    margin-top: .5em;
+    border-top: 2px dashed #7ea5a6;
+}
+#journal .charge.deducted { position: absolute; bottom: 0; left: 1.5%; pointer-events: none; }
+#journal .vault-head { min-height: 1.4em; }
+#journal .vault-head span:first-child { color: var(--gold); }
+#journal #journal-page[data-art="9"] .vault-head span { font-size: clamp(11px,3.12cqw,14px); }
+#journal .swipeCue, #journal .roadCue { font-size: clamp(16px,4.6cqw,21px); }
+#journal .goRight { display: flex; gap: .5cqw; }
+#journal .goRight svg { width: 7cqw; stroke: currentColor; fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#journal .goRight svg + svg { margin-left: -3.4cqw; }
+#journal .won .goRight { display: none; }
+#journal .road.won { border-color: var(--mint); }
+#journal #journal-page.at-start { touch-action: pan-y; cursor: ew-resize; }
+#journal .road:not(.won) #journal-token { transition: none; }
+#journal .message.corrected .draft { box-shadow: 0 0 0 2px #65e8c3; }
+#journal .message.corrected .from em { color: var(--mint); }
+#journal #journal-play .draft { font-size: clamp(14px,4.16cqw,19px); }
+#journal .ingot.mine i::after, #journal #journal-foil::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 37%, #fff9da 50%, transparent 63%);
+    opacity: 0;
+}
+#journal #journal-foil { overflow: hidden; }
+#journal .launching:not(.waiting)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background: repeating-conic-gradient(from 6deg at 53% 46%, transparent 0 9deg, #fff4bfaa 9deg 9.6deg, transparent 9.6deg 17deg);
+    mask-image: radial-gradient(ellipse, transparent 0 42%, #000 84%);
+    opacity: 0;
+}
+
+/* Свет повторяет геометрию обеих иллюстраций 720×1280. */
+#journal .ink-light {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    fill: none;
+    stroke: #c1fff8;
+    stroke-width: 4;
+}
+#journal .ink-light g { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    #journal [data-art="8"] .locator { display: block; animation: journal-signal 1.06s .28s both; }
+    #journal .sweep {
+        fill: #79ffeb77;
+        stroke: none;
+        animation: journal-clockwise .95s .28s ease-out both;
+    }
+    #journal [data-art="10"] .storm { display: block; }
+    #journal .storm path {
+        stroke-dasharray: 1;
+        animation: journal-arc .55s .21s ease-out both;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    #journal .storm .lightning { stroke: #fff3d4; }
+    #journal .storm .shield-rim { stroke-width: 7; animation-delay: .35s; }
+    #journal .storm .impact {
+        fill: #ffffe3;
+        stroke: none;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: journal-strike .4s .32s ease-out both;
+    }
+    #journal .steps i { transition: background-color .18s ease-out; }
+    #journal .steps i.active { animation: journal-progress .26s ease-out; transform-origin: left center; }
+    #journal .balloon mark { animation: journal-underline .29s ease-out .12s backwards; background-repeat: no-repeat; }
+    #journal .offer[aria-pressed=true] .settle,
+    #journal .offer[aria-pressed=true] .gain { animation: journal-reveal .23s ease-out both; }
+    #journal .offer[aria-pressed=true] svg { animation: journal-print .23s ease-out both; }
+    #journal .open .row.total b { animation: journal-print .28s ease-out both; }
+    #journal .leaf { animation: journal-paper .43s cubic-bezier(.18,.79,.25,1.07) backwards; }
+    #journal .leaf2 { animation-delay: .055s; }
+    #journal .leaf1 { animation-delay: .095s; }
+    #journal .found .leaf { animation: none; }
+    #journal .ingot { transition: opacity .16s ease, transform .15s ease; }
+    #journal .ingot.mine { animation: journal-pick .36s ease-out; }
+    #journal .ingot.mine i::after { animation: journal-glint .42s .13s ease-out; }
+    #journal #journal-foil::after { animation: journal-glint .78s .55s ease-out; }
+    #journal .corrected .draft { animation: journal-reveal .27s ease-out; }
+    #journal .message:not(.corrected) .draft { animation: journal-letter .27s .12s ease-out backwards; }
+    #journal .goRight svg { animation: journal-nudge .78s .14s ease-in-out 3; }
+    #journal .goRight svg + svg { animation-delay: .22s; }
+    #journal .road.won #journal-token img { animation: journal-takeoff .26s ease-out both; }
+    #journal .launching:not(.waiting)::after { animation: journal-speed .27s ease-out; }
+    #journal .launching .road::before, #journal .launching .road::after { animation: journal-lanes .093s linear 3; }
+    #journal .offer:active, #journal .leaf:active, #journal .ingot:active, #journal .draft[role=button]:active { scale: .96; }
+}
+@keyframes journal-signal { 0%, 100% { opacity: 0; } 40%, 70% { opacity: 1; } }
+@keyframes journal-clockwise { to { transform: rotate(360deg); } }
+@keyframes journal-arc { 0% { stroke-dashoffset: 1; opacity: 0; } 38% { stroke-dashoffset: 0; opacity: 1; } 100% { opacity: 0; } }
+@keyframes journal-strike { 0% { opacity: 0; scale: .2; } 35% { opacity: 1; scale: 1.7; } 100% { opacity: 0; scale: .75; } }
+@keyframes journal-progress { from { transform: scaleX(.15); } }
+@keyframes journal-underline { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+@keyframes journal-print { 0% { opacity: 0; scale: 1.55; rotate: -7deg; } 66% { scale: .94; } }
+@keyframes journal-paper { from { opacity: 0; translate: 16cqw -6cqh; rotate: 14deg; } }
+@keyframes journal-pick { 40% { transform: translateY(-7px) scale(1.12); } }
+@keyframes journal-glint {
+    0% { transform: translateX(-100%); opacity: 0; }
+    50% { opacity: .8; }
+    100% { transform: translateX(100%); opacity: 0; }
+}
+@keyframes journal-reveal { from { opacity: 0; translate: 0 .45em; } }
+@keyframes journal-letter { from { opacity: 0; translate: 14px 0; } }
+@keyframes journal-nudge { 40% { translate: 5px 0; opacity: .5; } }
+@keyframes journal-takeoff { 50% { rotate: 9deg; scale: 1.08; } }
+@keyframes journal-speed { 0% { opacity: 0; scale: .92; } 55% { opacity: 1; } 100% { opacity: 0; scale: 1.16; } }
+@media (prefers-reduced-motion: reduce) {
+    #journal *, #journal *::before, #journal *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+    #journal .page-turn, #journal .ink-fleck { display: none; }
+}

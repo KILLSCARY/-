@@ -296,12 +296,22 @@ export class Hub {
 
     async finishJournal(journal) {
         if (!journal.action || journal.starting || activeJournal !== journal) return;
-        if (journal.action === "run" && this.game.heroLoading) return;
-        journal.starting = true;
+        const action = journal.action;
+        if (action === "run" && (journal.preparing || this.game.heroLoading)) return;
+        let profileReady;
         try {
+            if (action === "run") {
+                journal.preparing = true;
+                profileReady = this.p.ready;
+                await Promise.race([Promise.all([profileReady, journal.outro]), journal.closed]);
+                if (activeJournal !== journal || journal.action !== action || this.game.heroLoading) return;
+            }
+            // С этой точки ожидания внешних данных нет. До неё «В меню» может
+            // закрыть журнал и отменить старт без изменения профиля и бустов.
+            journal.starting = true;
             if (this.current !== "run") this.tab("run");
-            if (journal.action === "run") {
-                await this.game.start({ fromJournal: true });
+            if (action === "run") {
+                await this.game.start({ fromJournal: true, profileReady });
                 if (this.game.state !== "playing" && this.game.state !== "paused") {
                     throw new Error("Забег не начался");
                 }
@@ -314,13 +324,18 @@ export class Hub {
                 }
             }
         } catch (error) {
+            if (activeJournal !== journal) return;
+            journal.starting = true;
             console.error("Не удалось перейти из комикса к игре", error);
             this.toast("Не удалось начать забег. Повтори запуск из меню.");
         } finally {
-            journal.destroy();
-            this.game.wakeLoop();
+            if (action === "run") journal.preparing = false;
+            if (activeJournal === journal && journal.starting) {
+                journal.destroy();
+                this.game.wakeLoop();
+                if (action === "menu") this.showDaily();
+            }
         }
-        if (journal.action === "menu") this.showDaily();
     }
 
     // ---- настройки: музыка, звуки, вибрация, графика (хранятся в телефоне) ----

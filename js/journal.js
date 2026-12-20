@@ -1,6 +1,17 @@
 const COVER = `<main id="journal-page" aria-label="Чей миллион? Интерактивный комикс">
-<div class="art"><img id="journal-scene" alt="Наташа протягивает Спиди телефон с графиком золота" src="img/comic/fs_1_natasha.jpg"></div>
-<div class="dots"></div>
+<div class="art"><img id="journal-scene" alt="Наташа протягивает Спиди телефон с графиком золота" src="img/comic/fs_1_natasha.jpg">
+<svg class="ink-light" viewBox="0 0 720 1280" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <g class="locator" transform="translate(405 616)">
+        <circle r="74"/><path d="M-91 0h32m118 0h32M0-91v32M0 59v32"/>
+        <path class="sweep" d="M0 0V-72A72 72 0 0 1 57 -44Z"/>
+    </g>
+    <g class="storm">
+        <path class="lightning" pathLength="1" d="M91 46l9 54 57 43-14 3 35 46-5-21 32 68M623 24l-23 74-39 24-19 60 11-2-42 60"/>
+        <path class="shield-rim" pathLength="1" d="M71 413C121 127 576 111 647 375"/>
+        <path class="impact" d="M205 199l4 34 31-8-27 17 13 27-21-19-20 23 10-29-24-11 28 1Z"/>
+    </g>
+</svg></div>
+<div class="dots"></div><div id="journal-art-note" role="status" hidden></div>
 <header><button id="journal-prev" aria-label="Назад" hidden><svg viewBox="0 0 30 24"><path d="M25 12H4M14 2 4 12l10 10"/></svg></button>
 <div class="issue"><span id="journal-pg">01</span><span class="slash">/</span>08</div>
 <div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -13,7 +24,7 @@ const COVER = `<main id="journal-page" aria-label="Чей миллион? Инт
 <section class="balloon">
 <svg class="bubble" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 355 122" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke="#080f18" stroke-width="3.3" fill="#fff9e9" d="M24 24Q49 20 85 21Q73 8 71 1Q88 14 112 20C191 16 293 18 330 24Q351 27 352 49L350 87Q349 112 321 115C243 121 97 120 31 116Q3 114 3 93L4 53Q4 29 24 24Z"/></svg>
 <span class="who" id="journal-who">Наташа</span>
-<p id="journal-speech" aria-live="polite">На золоте я заработала <mark>184 000 ₽!</mark> Угадаешь, куда пойдёт цена?</p></section>
+<p id="journal-speech" aria-live="polite">На золоте у меня сегодня <mark>+184 000 ₽!</mark> Спиди, куда дальше пойдёт цена?</p></section>
 <section class="market">
 <div class="quote">
 <div class="symbol"><small>Золото <i></i> 1 г</small><span id="journal-price">8 000 ₽</span></div>
@@ -36,7 +47,7 @@ const COVER = `<main id="journal-page" aria-label="Чей миллион? Инт
 <div class="secret"><div class="row"><span>Сделка 2</span><b>−211 000 ₽</b></div><div class="row total"><span>Итог дня</span><b>−27 000 ₽</b></div>
 <button id="journal-foil" aria-label="Стереть фольгу и увидеть результат"><span><svg viewBox="0 0 32 28"><path d="m3 14 6-6M3 14l6 6M3 14h26m-6-6 6 6-6 6"/></svg>Сотри пальцем</span></button></div><div class="tear" aria-hidden="true"><i></i></div>
 </div>
-<button id="journal-again" class="again" disabled>Показать Спиди <svg viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg></button>
+<button id="journal-again" class="again" disabled>Что за листок? <svg viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg></button>
 </section>
 </div>
 <div id="journal-comicFX" aria-hidden="true"></div>
@@ -61,6 +72,7 @@ const ART = {
 const TRADE_FIRST = [1, 2, 11, 7, 8, 10, 9, 12];
 const VAULT_FIRST = [1, 2, 11, 7, 9, 8, 10, 12];
 const arrow = '<svg aria-hidden="true" viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg>';
+const chevron = '<svg aria-hidden="true" viewBox="0 0 30 24"><path d="M9 3l10 9-10 9"/></svg>';
 const zap = '<svg aria-hidden="true" viewBox="0 0 30 34" fill="currentColor"><path d="M20 1 3 19h11l-3 14 16-20H16Z"/></svg>';
 const tick = '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" d="m3 12 6 6L21 5"/></svg>';
 
@@ -69,8 +81,8 @@ function button(text) {
 }
 
 function draft(text, editable = false) {
-    const action = editable ? ' id="journal-edit" role="button" tabindex="0" aria-label="Стереть ошибку в черновике"' : '';
-    return `<div class="message"><div class="from"><i>М</i><b>Мама</b><em>Черновик</em></div><div class="draft"${action}>Мам, <strong>${text}</strong></div></div>`;
+    const action = editable ? ' id="journal-edit" role="button" tabindex="0" aria-label="Исправить сообщение маме"' : '';
+    return `<div class="message"><div class="from"><i>М</i><b>Мама</b><em>Черновик</em></div><div class="draft"${action}><span>Мам, <strong>${text}</strong></span></div></div>`;
 }
 
 export function showJournal({ onRun, onMenu }) {
@@ -97,6 +109,9 @@ export function showJournal({ onRun, onMenu }) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let order = TRADE_FIRST, index = 0, vote = '', revealed = false;
     let quotes = new Set(), paid = false, vaultOpen = false, ending = 'letter';
+    const rejected = new Set();
+    let found = false, revision = 0, pendingHint, outroTimer, finishOutro;
+    let outro = Promise.resolve();
     const barPos = Math.floor(Math.random() * 10);
     let destroyed = false, requestedRun = false, requestedMenu = false, suppressClick = false;
     const prepared = new Set();
@@ -108,14 +123,39 @@ export function showJournal({ onRun, onMenu }) {
         preload.decoding = 'async';
         preload.src = ART[id][0];
     }
-    function burst(x, y) {
+    // Один исходящий кадр поверх нового. Кнопки остаются живыми даже при быстрых переходах.
+    function turnPage(backwards) {
+        $('.page-turn')?.remove();
+        if (reduced.matches || !image.complete || !image.naturalWidth) return;
+        const old = image.cloneNode();
+        old.removeAttribute('id');
+        old.className = 'page-turn';
+        old.alt = '';
+        old.style.objectPosition = getComputedStyle(image).objectPosition;
+        old.style.height = getComputedStyle(image).height;
+        old.style.setProperty('--dir', backwards ? 1 : -1);
+        old.addEventListener('animationend', () => old.remove(), { once: true });
+        old.addEventListener('animationcancel', () => old.remove(), { once: true });
+        image.after(old);
+    }
+    function motion(node, frames, duration = 220, delay = 0) {
+        if (!node || reduced.matches) return;
+        return node.animate(frames, { duration, delay, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
+    }
+    function entrance(node, delay = 0) {
+        motion(node, [{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], 235, delay);
+    }
+    function burst(anchor) {
         if (reduced.matches) return;
-        for (let i = 0; i < 13; i++) {
+        const box = anchor.getBoundingClientRect(), parent = fx.getBoundingClientRect();
+        const x = box.left + box.width / 2 - parent.left, y = box.top + box.height / 2 - parent.top;
+        for (let i = 0; i < 8; i++) {
             const bit = document.createElement('i');
-            bit.className = 'spark';
-            bit.style.cssText = `left:${x}%;top:${y}%;--dx:${Math.round(Math.cos(i * 2.4) * (38 + i * 5))}px;--dy:${Math.round(Math.sin(i * 2.4) * (65 + i * 3) - 55)}px;--spin:${i * 91}deg`;
+            bit.className = 'ink-fleck';
+            bit.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.round(Math.cos(i * 2.4) * 55)}px;--dy:${Math.round(Math.sin(i * 2.4) * 44 - 14)}px;--spin:${i * 91}deg`;
             fx.append(bit);
             bit.addEventListener('animationend', () => bit.remove(), { once: true });
+            bit.addEventListener('animationcancel', () => bit.remove(), { once: true });
         }
     }
     function label(text, cls) { fx.innerHTML = `<div class="word ${cls}">${text}</div>`; }
@@ -127,9 +167,7 @@ export function showJournal({ onRun, onMenu }) {
     }
     function feedback(text) {
         get('say').innerHTML = '<span>' + text + '</span>';
-        talk.classList.remove('oops');
-        void talk.offsetWidth;
-        talk.classList.add('oops');
+        motion(talk, [{translate:'0'}, {translate:'-5px'}, {translate:'4px'}, {translate:'0'}]);
     }
     function focusPage() { root.focus({ preventScroll: true }); }
 
@@ -140,9 +178,6 @@ export function showJournal({ onRun, onMenu }) {
         page.dataset.art = id;
         image.src = src;
         image.alt = alt;
-        image.classList.remove('reframe');
-        void image.offsetWidth;
-        image.classList.add('reframe');
         fx.replaceChildren();
         play.replaceChildren();
         play.className = '';
@@ -160,21 +195,61 @@ export function showJournal({ onRun, onMenu }) {
             if (index === 0) forecast();
             else receipt();
         } else {
-            episode.classList.remove('onpage');
-            void episode.offsetWidth;
-            episode.classList.add('onpage');
             ({ 11: papers, 7: night, 8: scanner, 10: shield, 9: vault, 12: lastPage })[id]();
+            entrance(talk, 45);
+            entrance(play, 100);
         }
         prepare(order[index + 1]);
         if (id === 7) prepare(9);
     }
-    function go(next) {
+    // Держим текущую иллюстрацию и реплику вместе до готовности следующей.
+    // Поздний ответ после «Назад» или выхода не может вернуть старый кадр.
+    function cancelPage() {
+        revision++;
+        clearTimeout(pendingHint);
+        page.removeAttribute('aria-busy');
+        get('art-note').hidden = true;
+        get('prev').hidden = index === 0;
+        get('skip').hidden = index !== 0;
+    }
+    async function go(next) {
         if (next < 0 || next >= order.length || requestedRun || requestedMenu) return;
+        cancelDrag();
+        cancelPage();
+        const ticket = revision;
+        const drawing = new Image();
+        drawing.src = ART[order[next]][0];
+        page.setAttribute('aria-busy', 'true');
+        const note = get('art-note');
+        pendingHint = setTimeout(() => {
+            get('prev').hidden = false;
+            get('skip').hidden = true;
+            note.textContent = 'Загружаем рисунок…';
+            note.hidden = false;
+        }, 420);
+        try {
+            await drawing.decode();
+        } catch (error) {
+            if (ticket !== revision) return;
+            cancelPage();
+            console.error('Не удалось открыть рисунок комикса', error);
+            note.innerHTML = 'Рисунок не загрузился. <button type="button">Повторить</button>';
+            note.querySelector('button').onclick = () => go(next);
+            note.hidden = false;
+            return;
+        }
+        if (ticket !== revision) return;
+        cancelPage();
+        turnPage(next < index);
         index = next;
         draw();
         focusPage();
     }
     function back() {
+        if (page.hasAttribute('aria-busy')) {
+            cancelPage();
+            return;
+        }
         if (index === 7 && ending !== 'letter') {
             ending = ending === 'road' ? 'fixed' : 'letter';
             lastPage();
@@ -185,12 +260,14 @@ export function showJournal({ onRun, onMenu }) {
         page.classList.toggle('voted', !!vote);
         get('price').textContent = vote ? '7 920 ₽' : '8 000 ₽';
         get('who').textContent = vote ? 'Спиди' : 'Наташа';
-        get('speech').innerHTML = '<span>' + (vote ?
-            (vote === 'up' ? 'Не угадал.' : 'Угадал!') + ' Грамм подешевел на <mark>80 ₽.</mark> А откуда у Наташи 184 000 ₽?' : initialSpeech) + '</span>';
+        const reply = vote === 'up' ? 'Я ставил на рост, а цена упала на <mark>80 ₽.</mark>' : 'Угадал! Цена упала на <mark>80 ₽.</mark>';
+        get('speech').innerHTML = '<span>' + (vote ? reply + ' Наташ, покажешь весь чек?' : initialSpeech) + '</span>';
     }
     function receipt() {
         get('who').textContent = 'Павел';
-        get('speech').innerHTML = '<span>' + (revealed ? 'Убыток оказался больше прибыли. За день Наташа <mark>потеряла 27 000 ₽.</mark>' : 'Наташа показала одну сделку. А сколько она заработала <mark>за весь день?</mark>') + '</span>';
+        get('speech').innerHTML = '<span>' + (revealed
+            ? 'Вторая сделка съела всю прибыль. За день у Наташи <mark>минус 27 000 ₽.</mark>'
+            : 'На фото видна только первая сделка. Сотри полоску и проверь <mark>итог дня.</mark>') + '</span>';
         foil.hidden = revealed;
         foil.style.removeProperty('clip-path');
         get('again').disabled = !revealed;
@@ -198,15 +275,18 @@ export function showJournal({ onRun, onMenu }) {
     }
     function papers() {
         label('Фью-у-ух!', 'wind');
-        speak('Спиди', 'Наташа так спешила, что растеряла все бумаги! Лови чек <mark>на миллион!</mark>');
-        play.innerHTML = '<div class="flyers">' + [['184 000', 'Наташа'], ['1 000 000', 'Никита'], ['211 000', 'Наташа']].map(([n, who], i) =>
-            `<button type="button" class="leaf leaf${i}" data-check="${i}"><small>${who}</small><b>${n} ₽</b><i></i></button>`
-        ).join('') + '</div>';
+        speak('Спиди', found
+            ? 'На выписке имя <mark>Никиты.</mark> Спрошу, откуда у него миллион.'
+            : 'Из папки Наташи выпала чужая выписка! Лови лист <mark>на миллион.</mark>');
+        const slips = [['+184 000', 'Наташа'], ['1 000 000', 'Никита'], ['−211 000', 'Наташа']];
+        play.innerHTML = '<div class="flyers' + (found ? ' found' : '') + '">' + slips.map(([n, who], i) =>
+            `<button type="button" class="leaf leaf${i}${rejected.has(String(i)) ? ' spent' : ''}" data-check="${i}" ${found || rejected.has(String(i)) ? 'disabled' : ''}><small>${who}</small><b>${n} ₽</b><i></i></button>`
+        ).join('') + '</div>' + (found ? button('К Никите') : '');
     }
     function night() {
         label('03:00', 'clock');
-        speak('Никита', 'Мой чек! Я тут маме пишу… Что проверим первым?', 'middle', 'red');
-        play.innerHTML = draft('я заработал миллион!') + '<div class="twins"><button type="button" class="big sea" id="journal-trade">Сделку</button><button type="button" class="big primary" id="journal-vault">Сейф</button></div>';
+        speak('Никита', 'Я дал Наташе выписку. А маме чуть не отправил вот это… <mark>Проверим?</mark>', 'middle', 'red');
+        play.innerHTML = draft('я заработал миллион!') + '<div class="twins"><button type="button" class="big sea" id="journal-trade">Итог сделки</button><button type="button" class="big primary" id="journal-vault">Чьи деньги?</button></div>';
     }
     function selectRoute(route) {
         if (order !== route) {
@@ -217,54 +297,75 @@ export function showJournal({ onRun, onMenu }) {
         order = route;
         go(index + 1);
     }
+    // В выписке две встречные сделки по одному грамму. Цена закрытия общая.
     function scanner() {
-        const both = quotes.size === 2;
-        if (both) speak('Спиди', '8 320 − 8 000 = <mark>320 ₽.</mark> Это разница до расходов. А что спишут?', 'right');
-        else speak('Павел', order === VAULT_FIRST ? 'С деньгами разобрались. Коснись <mark>обеих цен</mark> за грамм золота.' : 'Вот две цены за грамм золота в один момент. Коснись <mark>обеих цен.</mark>');
-        const offers = [['Купить', 'Мосбиржа', '8 000'], ['Продать', 'Forex', '8 320']].map(([side, venue, price], i) =>
-            `<button type="button" class="offer" aria-pressed="${quotes.has(String(i))}" data-side="${i}"><small>${side} · ${venue}</small><b>${price} ₽</b>${tick}</button>`
+        const legs = [['Мосбиржа', 'Купил', '8 000', 'Продал', 100], ['Forex', 'Продал', '8 320', 'Купил', 220]];
+        const offers = legs.map(([venue, side, price, close, gain], i) =>
+            `<button type="button" class="offer" aria-pressed="false" data-side="${i}">
+                <small>${venue}</small><span>${side} за ${price} ₽</span>
+                <span class="settle">${close} за 8 100 ₽</span>
+                <b><span class="ask">Открыть</span><span class="gain">+${gain} ₽</span></b>${tick}</button>`
         ).join('');
-        play.innerHTML = '<div class="radar"><div class="radarhead"><span><i></i> Сканер ПМБ</span><small>Золото · 1 г</small></div><div class="offers">' + offers + '</div></div>' +
-            (both ? button('Проверить расходы') : `<div class="readout">${quotes.size ? 'Теперь коснись второй цены' : 'Сравни две цены'}</div>`);
+        play.innerHTML = '<div class="radar"><div class="radarhead"><span><i></i> Учебная сделка</span><small>Золото · 1 г</small></div><div class="offers">' + offers + '</div></div><div class="scan-result"></div>';
+        updateScanner();
     }
-
-    function shield() {
-        label('БАХ!', 'bolt');
-        if (paid) {
-            speak('Спиди', 'Из 320 ₽ вычли 40 ₽. За эту сделку осталось <mark>280 ₽.</mark> ' +
-                (order === VAULT_FIRST ? 'Никите пора писать маме!' : 'А миллион тогда где?'), 'right');
-            play.innerHTML = '<div class="cost"><div><span>320 ₽ − 40 ₽ − 0 ₽</span></div><div><span>Итог сделки</span><b>+280 ₽</b></div></div>' + button(order === VAULT_FIRST ? 'К черновику' : 'Проверить сейф');
-        } else {
-            speak('Павел', 'За перенос сделки на ночь взяли <mark>0 ₽.</mark> Смахни комиссию, чтобы вычесть её.');
-            play.innerHTML = `<div class="cost"><div><span>Разница</span><b>+320 ₽</b></div><div><span>За перенос на ночь</span><b>0 ₽</b></div></div><button type="button" class="charge" id="journal-fee">${zap}<span>Комиссия</span><b>−40 ₽</b>${arrow}</button>`;
+    function updateScanner() {
+        const both = quotes.size === 2;
+        for (const card of play.querySelectorAll('.offer')) {
+            card.setAttribute('aria-pressed', String(quotes.has(card.dataset.side)));
         }
+        if (both) speak('Спиди', 'Цены сравнялись. В сумме <mark>100 + 220 = 320 ₽.</mark> Сколько останется после комиссии?', 'right');
+        else if (quotes.has('0')) speak('Павел', 'Купил дешевле, продал дороже. Здесь <mark>+100 ₽.</mark> А на Forex?');
+        else if (quotes.has('1')) speak('Павел', 'Сначала продал, потом выкупил дешевле. Здесь <mark>+220 ₽.</mark> А на Мосбирже?');
+        else speak('Павел', 'Никита купил грамм золота и одновременно продал грамм на Forex. Открой <mark>оба чека.</mark>');
+        $('.scan-result').innerHTML = both ? button('Вычесть расходы') : '<div class="readout">' + (quotes.size ? 'Открой второй чек' : 'Коснись каждого чека') + '</div>';
+    }
+    function shield() {
+        label('Бах!', 'bolt');
+        if (paid) {
+            speak('Спиди', 'После комиссии сделка принесла <mark>280 ₽.</mark> ' +
+                (order === VAULT_FIRST ? 'Надо исправить сообщение!' : 'А чей тогда миллион?'), 'right');
+        } else {
+            speak('Павел', 'За ночь ничего не списали. Смахни <mark>комиссию</mark> и посмотри, сколько осталось.');
+        }
+        play.innerHTML = `<div class="cost">
+            <div><span>${paid ? '320 ₽ − 40 ₽' : 'До расходов'}</span><b>${paid ? '+280 ₽' : '+320 ₽'}</b></div>
+            <div><span>Перенос на ночь</span><b>0 ₽</b></div></div>` +
+            (paid ? button(order === VAULT_FIRST ? 'Исправить сообщение' : 'Заглянуть в сейф') :
+                `<button type="button" class="charge" id="journal-fee">${zap}<span>Комиссия</span><b>−40 ₽</b>${arrow}</button>`);
     }
     function vault() {
-        if (vaultOpen) speak('Спиди', order === VAULT_FIRST ? 'В работе миллион, из них <mark>100 000 ₽</mark> свои. А сколько принесла сделка?' : '<mark>100 000 ₽</mark> Никиты, ещё 900 000 ₽ дала фирма. Вот откуда миллион!', 'right');
-        else speak('Павел', 'В сейфе миллион. Только один слиток Никиты. Найди букву <mark>«Н».</mark>');
+        if (vaultOpen) speak('Спиди', 'На счёте <mark>100 000 ₽</mark> Никиты и 900 000 ₽ фирмы. ' +
+            (order === VAULT_FIRST ? 'А что принесла сделка?' : 'Вот откуда миллион!'), 'right');
+        else speak('Павел', 'Миллион был на счёте <mark>до сделки.</mark> Найди слиток Никиты с буквой «Н».');
         const shelf = vaultOpen ? '<span>Никита · 100 000 ₽</span><span>Фирма · 900 000 ₽</span>' : '<span>1 слиток = 100 000 ₽</span><b>× 10</b>';
         const bars = Array.from({ length: 10 }, (_, i) => {
             const letter = i === barPos ? 'Н' : 'Ф';
             return `<button type="button" class="ingot ${vaultOpen ? i === barPos ? 'mine' : 'faded' : ''}" data-i="${i}" aria-label="Слиток ${letter}" ${vaultOpen ? 'disabled' : ''}><i>${letter}</i></button>`;
         }).join('');
-        play.innerHTML = `<div class="safe"><div class="shelf">${shelf}</div><div class="bars">${bars}</div></div>` +
-            (vaultOpen ? button(order === VAULT_FIRST ? 'Проверить сделку' : 'К черновику') : '<div class="readout">Н — Никита　·　Ф — фирма</div>');
+        play.innerHTML = `<div class="safe"><div class="vault-head">${shelf}</div><div class="bars">${bars}</div></div>` +
+            (vaultOpen ? button(order === VAULT_FIRST ? 'Проверить сделку' : 'Исправить сообщение') : '<div class="readout">Н — Никита　·　Ф — фирма</div>');
     }
     function lastPage() {
+        cancelDrag();
+        page.classList.toggle('at-start', ending === 'road');
         if (ending === 'letter') {
-            speak('Спиди', 'Миллион был в работе. Никита заработал <mark>280 ₽.</mark> Сотри лишнее!', 'right');
+            speak('Спиди', 'Миллион уже лежал на счёте. Смахни <mark>ошибку</mark> в сообщении Никиты.', 'right');
             play.innerHTML = draft('я заработал миллион!', true) + '<div class="readout swipeCue">←　Проведи по сообщению　→</div>';
         } else if (ending === 'fixed') {
-            speak('Никита', 'Фух! Ещё секунда, и мама бы уже <mark>выбирала дачу!</mark>', 'middle', 'red');
-            play.innerHTML = draft('я спать. До утра!') + button('На старт');
+            speak('Спиди', 'Успели! А то мама Никиты уже выбирала бы дачу. Теперь <mark>на старт!</mark>', 'right');
+            play.innerHTML = draft('сделка принесла 280 ₽!') + button('Как бежать?');
+            $('.message').classList.add('corrected');
         } else {
-            speak('Павел', 'Спиди бежит сам. Смахни <mark>вправо</mark> по дороге, чтобы сменить полосу.');
-            play.innerHTML = '<div class="road" tabindex="0" role="button" aria-label="Перестроиться вправо"><i class="stripe"></i><div class="goRight">››</div><div id="journal-token"><img draggable="false" alt="Спиди" src="img/heroes/speedy.webp"></div></div><div class="readout roadCue">Смахни вправо　⟶</div>';
+            speak('Павел', 'Первая цель — <mark>500 м.</mark> Спиди бежит сам. Смахни вправо, чтобы сменить полосу.');
+            play.innerHTML = '<div class="road" tabindex="0" role="button" aria-label="Смахни вправо, чтобы начать забег"><div class="goRight">' + chevron + chevron + '</div><div id="journal-token"><img draggable="false" alt="Спиди" src="img/heroes/speedy.webp"></div></div><div class="readout roadCue">Смахни вправо и беги　⟶</div>';
         }
     }
     function menu() {
         if (requestedMenu || destroyed) return;
         requestedMenu = true;
+        cancelDrag();
+        cancelPage();
         onMenu();
     }
     function run() {
@@ -275,9 +376,37 @@ export function showJournal({ onRun, onMenu }) {
         road.setAttribute('aria-disabled', 'true');
         road.tabIndex = -1;
         get('token').style.removeProperty('--steer');
-        label('Поехали!', 'run');
-        burst(79, 78);
+        label('Вперёд!', 'run');
+        $('.roadCue').textContent = 'Первая цель — 500 м';
+        page.classList.add('launching');
+        // Вызываем onRun в самом жесте, чтобы iOS разрешил звук. Движок ждёт только короткий выезд.
+        if (!reduced.matches) outro = new Promise(resolve => {
+            finishOutro = resolve;
+            outroTimer = setTimeout(resolve, 270);
+        });
         onRun();
+    }
+    function takeFee(target) {
+        // Слетающая полоска комиссии больше не перехватывает нажатия на «Дальше».
+        const strip = target.cloneNode(true);
+        strip.removeAttribute('id');
+        strip.disabled = true;
+        strip.setAttribute('aria-hidden', 'true');
+        strip.classList.add('deducted');
+        const offset = parseFloat(strip.style.getPropertyValue('--shift')) || 0;
+        paid = true;
+        shield();
+        if (!reduced.matches) {
+            play.append(strip);
+            const exit = motion(strip, [
+                { transform: `translateX(${offset}px) skew(-5deg)`, opacity: 1 },
+                { transform: `translateX(${offset < 0 ? -115 : 115}%) rotate(5deg)`, opacity: 0 }
+            ], 250);
+            exit.onfinish = exit.oncancel = () => strip.remove();
+        }
+        entrance(get('forward'), 110);
+        entrance($('.cost b'));
+        get('forward').focus({ preventScroll: true });
     }
     function act(target, keyboard = false) {
         if (!target || destroyed) return;
@@ -290,23 +419,30 @@ export function showJournal({ onRun, onMenu }) {
             if (index !== 7) return go(index + 1);
             ending = 'road';
             lastPage();
+            entrance($('.road'));
             $('.road').focus({ preventScroll: true });
         } else if (target.hasAttribute('data-bet')) {
             vote = target.dataset.bet;
             forecast();
+            entrance(get('speech'));
+            entrance(get('price'));
             get('check').focus({ preventScroll: true });
         } else if (target === foil) {
             revealed = true;
             receipt();
+            entrance(get('speech'));
             get('again').focus({ preventScroll: true });
         } else if (target.hasAttribute('data-check')) {
             if (target.dataset.check === '1') {
+                found = true;
                 go(index + 1);
-                burst(82, 49);
             } else {
+                rejected.add(target.dataset.check);
                 target.classList.add('spent');
                 target.disabled = true;
-                feedback('Это чек Наташи. Ищи <mark>1 000 000 ₽</mark> на другой бумажке.');
+                feedback(target.dataset.check === '2'
+                    ? 'Это <mark>убыток Наташи.</mark> Ищи лист на миллион.'
+                    : 'Это <mark>прибыль Наташи</mark> по первой сделке. Где миллион?');
                 focusPage();
             }
         } else if (target === get('trade')) selectRoute(TRADE_FIRST);
@@ -314,14 +450,13 @@ export function showJournal({ onRun, onMenu }) {
         else if (target.hasAttribute('data-side')) {
             if (quotes.has(target.dataset.side)) return;
             quotes.add(target.dataset.side);
-            scanner();
-            if (quotes.size === 2) burst(50, 81);
+            updateScanner();
+            entrance(get('say'));
+            motion(target, [{ scale: .96 }, { scale: 1.025 }, { scale: 1 }], 205);
+            if (quotes.size === 2) entrance(get('forward'));
             ($('.offer[aria-pressed=false]') || get('forward')).focus({ preventScroll: true });
         } else if (target === get('fee')) {
-            paid = true;
-            shield();
-            burst(84, 58);
-            get('forward').focus({ preventScroll: true });
+            takeFee(target);
         } else if (target.hasAttribute('data-i')) {
             if (Number(target.dataset.i) !== barPos) {
                 target.classList.add('faded');
@@ -330,11 +465,14 @@ export function showJournal({ onRun, onMenu }) {
             }
             vaultOpen = true;
             vault();
-            burst(81, 61);
+            burst($('.ingot.mine'));
+            entrance(get('forward'));
             get('forward').focus({ preventScroll: true });
         } else if (target === get('edit')) {
             ending = 'fixed';
             lastPage();
+            entrance(get('say'));
+            entrance(get('forward'), 80);
             get('forward').focus({ preventScroll: true });
         } else if (target.matches('.road') && keyboard) run();
     }
@@ -355,12 +493,14 @@ export function showJournal({ onRun, onMenu }) {
     on('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         suppressClick = false;
-        const target = event.target.closest(dragSelector);
+        const onArt = page.classList.contains('at-start') && !event.target.closest('header, .bottom, button, .journal-status');
+        const target = onArt ? $('.road') : event.target.closest(dragSelector);
         if (!target || requestedRun || requestedMenu) return;
         drag = { target, id: event.pointerId, x: event.clientX, y: event.clientY, lo: event.clientX, hi: event.clientX, box: target.getBoundingClientRect() };
         target.setPointerCapture(event.pointerId);
     });
     function updateDrag(event) {
+        if (!drag.target.isConnected) { cancelDrag(); return false; }
         const { target, box, x, y } = drag;
         const dx = event.clientX - x, dy = event.clientY - y;
         const horizontal = Math.abs(dx) >= 30 && Math.abs(dx) > Math.abs(dy);
@@ -373,25 +513,25 @@ export function showJournal({ onRun, onMenu }) {
             return drag.hi - drag.lo > .38 * box.width;
         }
         if (target.matches('.road')) {
-            get('token').style.setProperty('--steer', Math.max(0, Math.min(66, dx)) + 'px');
+            get('token').style.setProperty('--steer', Math.max(0, Math.min(box.width / 3, dx)) + 'px');
             return horizontal && dx > 0;
         }
         if (target === get('fee')) {
             target.style.setProperty('--shift', Math.max(-86, Math.min(86, dx)) + 'px');
             target.classList.toggle('ready', horizontal);
-        } else target.style.setProperty('--rub', Math.min(100, Math.abs(dx) / 1.4) + '%');
+        } else target.style.setProperty('--rub', Math.min(100, Math.abs(dx) / 30 * 100) + '%');
         return horizontal;
     }
-    function cancelDrag() {
+    function cancelDrag(accepted = false) {
         if (!drag) return;
         const { target, id } = drag;
         drag = null;
         if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
         target.style.removeProperty('clip-path');
-        target.style.removeProperty('--shift');
+        if (!accepted) target.style.removeProperty('--shift');
         target.style.removeProperty('--rub');
         target.classList.remove('ready');
-        get('token')?.style.removeProperty('--steer');
+        if (!accepted) get('token')?.style.removeProperty('--steer');
     }
     on('pointermove', event => {
         if (drag?.id === event.pointerId) updateDrag(event);
@@ -401,7 +541,7 @@ export function showJournal({ onRun, onMenu }) {
         const { target, x, y } = drag;
         const accepted = updateDrag(event);
         const moved = Math.hypot(event.clientX - x, event.clientY - y) >= 12;
-        cancelDrag();
+        cancelDrag(accepted);
         if (!accepted && !moved) return;
         suppressClick = true;
         event.preventDefault();
@@ -410,7 +550,7 @@ export function showJournal({ onRun, onMenu }) {
             else act(target);
         } else if (target.matches('.road')) $('.roadCue').textContent = 'Проведи слева направо　⟶';
     });
-    on('pointercancel', cancelDrag);
+    on('pointercancel', event => { if (drag?.id === event.pointerId) cancelDrag(); });
     on('lostpointercapture', event => {
         if (drag?.id === event.pointerId) cancelDrag();
     });
@@ -427,7 +567,7 @@ export function showJournal({ onRun, onMenu }) {
                 (event.shiftKey ? last : focusable[0]).focus();
             }
         } else if (!requestedRun && !requestedMenu) {
-            if (event.key === 'ArrowLeft' && index > 0) {
+            if (event.key === 'ArrowLeft' && (index > 0 || page.hasAttribute('aria-busy'))) {
                 event.preventDefault();
                 back();
             } else if (event.key === 'ArrowRight' && ending === 'road' && index === 7) {
@@ -446,6 +586,7 @@ export function showJournal({ onRun, onMenu }) {
     draw();
     focusPage();
     return {
+        get outro() { return outro; },
         setStatus(text, retry = false) {
             if (destroyed) return;
             const status = get('status');
@@ -467,6 +608,9 @@ export function showJournal({ onRun, onMenu }) {
             if (destroyed) return;
             destroyed = true;
             listeners.abort();
+            cancelPage();
+            clearTimeout(outroTimer);
+            finishOutro?.();
             cancelDrag();
             const restore = root.contains(document.activeElement);
             root.remove();

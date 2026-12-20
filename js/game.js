@@ -738,14 +738,14 @@ class Game {
 
     // Старт только из меню или с экрана проигрыша. Отсчёт можно прервать (ушли в меню) — тогда забег не начнётся:
     // раньше он стартовал через 2,4 с всё равно, невидимо под меню
-    async start({ fromJournal = false } = {}) {
+    async start({ fromJournal = false, profileReady = this.profile.ready } = {}) {
         if (this.hub.introOpen && !fromJournal) return;
         if (this.hub.guide.active) return;
         if ((this.state !== "menu" && this.state !== "over") || this.heroLoading) return;
         const entry = this.state;
         if (this.startPending) return;
         this.startPending = true;
-        try { await this.profile.ready; } finally { this.startPending = false; }
+        try { await profileReady; } finally { this.startPending = false; }
         if (this.state !== entry || this.heroLoading || this.hub.guide.active) return;
         // Свайп в журнале ведёт в обычный забег, даже если в старом профиле
         // осталась контрольная точка. Сама точка и результаты экзамена сохраняются.
