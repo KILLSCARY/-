@@ -1,0 +1,476 @@
+const COVER = `<main id="journal-page" aria-label="Чей миллион? Интерактивный комикс">
+<div class="art"><img id="journal-scene" alt="Наташа протягивает Спиди телефон с графиком золота" src="img/comic/fs_1_natasha.jpg"></div>
+<div class="dots"></div>
+<header><button id="journal-prev" aria-label="Назад" hidden><svg viewBox="0 0 30 24"><path d="M25 12H4M14 2 4 12l10 10"/></svg></button>
+<div class="issue"><span id="journal-pg">01</span><span class="slash">/</span>08</div>
+<div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<button id="journal-skip">К чеку <svg viewBox="0 0 22 20"><path d="m3 4 6 6-6 6m8-12 6 6-6 6"/></svg></button>
+<button type="button" id="journal-menu">В меню</button>
+</header>
+<h1 class="cover"><span>Лёгкие</span><strong>деньги?</strong></h1>
+<div class="stop" aria-hidden="true"><svg viewBox="0 0 185 144"><path stroke="#090d14" stroke-width="5" fill="#ffcc43" d="m41 22 29 18 2-31 22 25 27-26-5 33 46-13-25 30 42 6-39 17 26 23-45-6 12 35-33-23-14 29-8-28-45 18 15-29-43 5 29-21L6 62l39 1-27-33 37 15Z"/></svg><strong>Стоп!</strong></div>
+<div class="bottom">
+<section class="balloon">
+<svg class="bubble" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 355 122" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke="#080f18" stroke-width="3.3" fill="#fff9e9" d="M24 24Q49 20 85 21Q73 8 71 1Q88 14 112 20C191 16 293 18 330 24Q351 27 352 49L350 87Q349 112 321 115C243 121 97 120 31 116Q3 114 3 93L4 53Q4 29 24 24Z"/></svg>
+<span class="who" id="journal-who">Наташа</span>
+<p id="journal-speech" aria-live="polite">На золоте я заработала <mark>184 000 ₽!</mark> Угадаешь, куда пойдёт цена?</p></section>
+<section class="market">
+<div class="quote">
+<div class="symbol"><small>Золото <i></i> 1 г</small><span id="journal-price">8 000 ₽</span></div>
+<svg class="chart" viewBox="0 0 170 62" preserveAspectRatio="none" aria-label="График цены за грамм">
+<defs><linearGradient id="journal-tint" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#3affcc" stop-opacity=".48"/><stop offset="1" stop-color="#31ffcc" stop-opacity="0"/></linearGradient></defs>
+<path d="M0 50 16 38 27 44 43 23 55 27 66 8 74 28 88 23 103 41 117 29 128 30 128 63H0Z" fill="url(#journal-tint)"/>
+<path d="M0 50 16 38 27 44 43 23 55 27 66 8 74 28 88 23 103 41 117 29 128 30" stroke="#54f3cf" stroke-width="2.9" fill="none" stroke-linejoin="round"/>
+<path d="M128 30 164 30" stroke="#c3fcf4" stroke-width="1.5" stroke-dasharray="3 4" id="journal-dotted"/>
+<circle cx="128" cy="30" r="4" fill="#fff"/><path id="journal-delta" d="M128 30 137 41 146 36 165 56" stroke="#ff715f" stroke-width="3.5" fill="none"/>
+</svg><b class="mystery">?</b></div>
+<div class="actions">
+<button class="up" data-bet="up"><svg viewBox="0 0 34 31"><path d="m3 25 10-10 6 6L31 5M19 5h12v12"/></svg>Вверх</button>
+<button class="down" data-bet="down"><svg viewBox="0 0 34 31"><path d="m3 6 10 10 6-6 12 16M19 26h12V14"/></svg>Вниз</button>
+<button class="next" id="journal-check">Проверить чек <svg viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg></button>
+</div></section>
+<section class="slipscene" hidden>
+<div class="paper">
+<div class="paperhead"><span>Сделки Наташи</span><div class="barcode"></div></div>
+<div class="first row"><span>Сделка 1</span><b>+184 000 ₽</b></div>
+<div class="secret"><div class="row"><span>Сделка 2</span><b>−211 000 ₽</b></div><div class="row total"><span>Итог дня</span><b>−27 000 ₽</b></div>
+<button id="journal-foil" aria-label="Стереть фольгу и увидеть результат"><span><svg viewBox="0 0 32 28"><path d="m3 14 6-6M3 14l6 6M3 14h26m-6-6 6 6-6 6"/></svg>Сотри пальцем</span></button></div><div class="tear" aria-hidden="true"><i></i></div>
+</div>
+<button id="journal-again" class="again" disabled>Показать Спиди <svg viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg></button>
+</section>
+</div>
+<div id="journal-comicFX" aria-hidden="true"></div>
+<div id="journal-episode" class="bottom" hidden>
+<section class="balloon" id="journal-talk">
+<svg class="bubble" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 355 122" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke="#080f18" stroke-width="3.3" fill="#fff9e9" d="M24 24Q49 20 85 21Q73 8 71 1Q88 14 112 20C191 16 293 18 330 24Q351 27 352 49L350 87Q349 112 321 115C243 121 97 120 31 116Q3 114 3 93L4 53Q4 29 24 24Z"/></svg>
+<span class="who" id="journal-speaker"></span><p id="journal-say" role="status" aria-live="polite"></p></section>
+<section id="journal-play"></section></div><p id="journal-status" class="journal-status" role="status" hidden></p>
+</main>`;
+
+const ART = {
+    1: ["img/comic/fs_1_natasha.jpg", "Наташа протягивает Спиди телефон с графиком золота"],
+    2: ["img/comic/fs_2_pavel_entry.jpg", "Павел указывает на выпавший чек Наташи"],
+    7: ["img/comic/fs_7_night_chaos.jpg", "Никита за компьютером ночью"],
+    8: ["img/comic/fs_8_scanner_screen.jpg", "Павел и Спиди проверяют цены на сканере"],
+    9: ["img/comic/fs_9_prop_vault.jpg", "Павел открывает сейф. У Спиди в руке небольшой кейс"],
+    10: ["img/comic/fs_10_swap_shield.jpg", "Светящийся щит защищает героев от молний"],
+    11: ["img/comic/fs_11_natasha_busted.jpg", "Наташа уходит, ветер разносит её бумаги"],
+    12: ["img/comic/fs_12_team_launch.jpg", "Спиди на старте набережной Москва-Сити"],
+};
+
+const TRADE_FIRST = [1, 2, 11, 7, 8, 10, 9, 12];
+const VAULT_FIRST = [1, 2, 11, 7, 9, 8, 10, 12];
+const arrow = '<svg aria-hidden="true" viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg>';
+const zap = '<svg aria-hidden="true" viewBox="0 0 30 34" fill="currentColor"><path d="M20 1 3 19h11l-3 14 16-20H16Z"/></svg>';
+const tick = '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" d="m3 12 6 6L21 5"/></svg>';
+
+function button(text) {
+    return `<button type="button" class="big primary" id="journal-forward"><span>${text}</span>${arrow}</button>`;
+}
+
+function draft(text, editable = false) {
+    const action = editable ? ' id="journal-edit" role="button" tabindex="0" aria-label="Стереть ошибку в черновике"' : '';
+    return `<div class="message"><div class="from"><i>М</i><b>Мама</b><em>Черновик</em></div><div class="draft"${action}>Мам, <strong>${text}</strong></div></div>`;
+}
+
+export function showJournal({ onRun, onMenu }) {
+    const root = document.createElement('div');
+    const listeners = new AbortController();
+    const on = (name, handler) => root.addEventListener(name, handler, { signal: listeners.signal });
+    root.id = 'journal';
+    root.tabIndex = -1;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Чей миллион? Интерактивный комикс');
+    root.innerHTML = COVER;
+    const previousFocus = document.activeElement;
+    document.body.append(root);
+    const $ = selector => root.querySelector(selector);
+    const get = name => $('#journal-' + name);
+    const page = get('page'), play = get('play'), talk = get('talk'), fx = get('comicFX');
+    const basePanel = $('.bottom'), episode = get('episode'), foil = get('foil');
+    const bubble = $('.bubble path'), first = bubble.getAttribute('d');
+    const pavel = first.replace('85 21Q73 8 71 1Q88 14 112 20', '135 21Q154 9 166 1Q162 14 161 20');
+    const initialSpeech = get('speech').innerHTML;
+    const image = get('scene');
+    const steps = [...root.querySelectorAll('.steps i')];
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let order = TRADE_FIRST, index = 0, vote = '', revealed = false;
+    let quotes = new Set(), paid = false, vaultOpen = false, ending = 'letter';
+    const barPos = Math.floor(Math.random() * 10);
+    let destroyed = false, requestedRun = false, requestedMenu = false, suppressClick = false;
+    const prepared = new Set();
+
+    function prepare(id) {
+        if (!id || prepared.has(id)) return;
+        prepared.add(id);
+        const preload = new Image();
+        preload.decoding = 'async';
+        preload.src = ART[id][0];
+    }
+    function burst(x, y) {
+        if (reduced.matches) return;
+        for (let i = 0; i < 13; i++) {
+            const bit = document.createElement('i');
+            bit.className = 'spark';
+            bit.style.cssText = `left:${x}%;top:${y}%;--dx:${Math.round(Math.cos(i * 2.4) * (38 + i * 5))}px;--dy:${Math.round(Math.sin(i * 2.4) * (65 + i * 3) - 55)}px;--spin:${i * 91}deg`;
+            fx.append(bit);
+            bit.addEventListener('animationend', () => bit.remove(), { once: true });
+        }
+    }
+    function label(text, cls) { fx.innerHTML = `<div class="word ${cls}">${text}</div>`; }
+    function speak(person, text, side = 'left', tone = '') {
+        talk.className = `balloon ${side} ${tone}`;
+        get('speaker').textContent = person;
+        get('say').innerHTML = '<span>' + text + '</span>';
+        talk.querySelector('path').setAttribute('d', side === 'middle' ? pavel : first);
+    }
+    function feedback(text) {
+        get('say').innerHTML = '<span>' + text + '</span>';
+        talk.classList.remove('oops');
+        void talk.offsetWidth;
+        talk.classList.add('oops');
+    }
+    function focusPage() { root.focus({ preventScroll: true }); }
+
+    function draw() {
+        const id = order[index], extra = index > 1;
+        const [src, alt] = ART[id];
+        page.className = extra ? 'extra' : index === 1 ? 'second' : '';
+        page.dataset.art = id;
+        image.src = src;
+        image.alt = alt;
+        image.classList.remove('reframe');
+        void image.offsetWidth;
+        image.classList.add('reframe');
+        fx.replaceChildren();
+        play.replaceChildren();
+        play.className = '';
+        fx.hidden = episode.hidden = !extra;
+        basePanel.hidden = extra;
+        get('prev').hidden = index === 0;
+        get('skip').hidden = index !== 0;
+        get('pg').textContent = String(index + 1).padStart(2, '0');
+        steps.forEach((s, i) => s.className = i === index ? 'active' : i < index ? 'finished' : '');
+        page.scrollTop = 0;
+        if (!extra) {
+            $('.market').hidden = index !== 0;
+            $('.slipscene').hidden = index !== 1;
+            bubble.setAttribute('d', index === 1 ? pavel : first);
+            if (index === 0) forecast();
+            else receipt();
+        } else {
+            episode.classList.remove('onpage');
+            void episode.offsetWidth;
+            episode.classList.add('onpage');
+            ({ 11: papers, 7: night, 8: scanner, 10: shield, 9: vault, 12: lastPage })[id]();
+        }
+        prepare(order[index + 1]);
+        if (id === 7) prepare(9);
+    }
+    function go(next) {
+        if (next < 0 || next >= order.length || requestedRun || requestedMenu) return;
+        index = next;
+        draw();
+        focusPage();
+    }
+    function back() {
+        if (index === 7 && ending !== 'letter') {
+            ending = ending === 'road' ? 'fixed' : 'letter';
+            lastPage();
+            focusPage();
+        } else go(index - 1);
+    }
+    function forecast() {
+        page.classList.toggle('voted', !!vote);
+        get('price').textContent = vote ? '7 920 ₽' : '8 000 ₽';
+        get('who').textContent = vote ? 'Спиди' : 'Наташа';
+        get('speech').innerHTML = '<span>' + (vote ?
+            (vote === 'up' ? 'Не угадал.' : 'Угадал!') + ' Грамм подешевел на <mark>80 ₽.</mark> А откуда у Наташи 184 000 ₽?' : initialSpeech) + '</span>';
+    }
+    function receipt() {
+        get('who').textContent = 'Павел';
+        get('speech').innerHTML = '<span>' + (revealed ? 'Убыток оказался больше прибыли. За день Наташа <mark>потеряла 27 000 ₽.</mark>' : 'Наташа показала одну сделку. А сколько она заработала <mark>за весь день?</mark>') + '</span>';
+        foil.hidden = revealed;
+        foil.style.removeProperty('clip-path');
+        get('again').disabled = !revealed;
+        page.classList.toggle('open', revealed);
+    }
+    function papers() {
+        label('Фью-у-ух!', 'wind');
+        speak('Спиди', 'Наташа так спешила, что растеряла все бумаги! Лови чек <mark>на миллион!</mark>');
+        play.innerHTML = '<div class="flyers">' + [['184 000', 'Наташа'], ['1 000 000', 'Никита'], ['211 000', 'Наташа']].map(([n, who], i) =>
+            `<button type="button" class="leaf leaf${i}" data-check="${i}"><small>${who}</small><b>${n} ₽</b><i></i></button>`
+        ).join('') + '</div>';
+    }
+    function night() {
+        label('03:00', 'clock');
+        speak('Никита', 'Мой чек! Я тут маме пишу… Что проверим первым?', 'middle', 'red');
+        play.innerHTML = draft('я заработал миллион!') + '<div class="twins"><button type="button" class="big sea" id="journal-trade">Сделку</button><button type="button" class="big primary" id="journal-vault">Сейф</button></div>';
+    }
+    function selectRoute(route) {
+        if (order !== route) {
+            quotes.clear();
+            paid = vaultOpen = false;
+            ending = 'letter';
+        }
+        order = route;
+        go(index + 1);
+    }
+    function scanner() {
+        const both = quotes.size === 2;
+        if (both) speak('Спиди', '8 320 − 8 000 = <mark>320 ₽.</mark> Это разница до расходов. А что спишут?', 'right');
+        else speak('Павел', order === VAULT_FIRST ? 'С деньгами разобрались. Коснись <mark>обеих цен</mark> за грамм золота.' : 'Вот две цены за грамм золота в один момент. Коснись <mark>обеих цен.</mark>');
+        const offers = [['Купить', 'Мосбиржа', '8 000'], ['Продать', 'Forex', '8 320']].map(([side, venue, price], i) =>
+            `<button type="button" class="offer" aria-pressed="${quotes.has(String(i))}" data-side="${i}"><small>${side} · ${venue}</small><b>${price} ₽</b>${tick}</button>`
+        ).join('');
+        play.innerHTML = '<div class="radar"><div class="radarhead"><span><i></i> Сканер ПМБ</span><small>Золото · 1 г</small></div><div class="offers">' + offers + '</div></div>' +
+            (both ? button('Проверить расходы') : `<div class="readout">${quotes.size ? 'Теперь коснись второй цены' : 'Сравни две цены'}</div>`);
+    }
+
+    function shield() {
+        label('БАХ!', 'bolt');
+        if (paid) {
+            speak('Спиди', 'Из 320 ₽ вычли 40 ₽. За эту сделку осталось <mark>280 ₽.</mark> ' +
+                (order === VAULT_FIRST ? 'Никите пора писать маме!' : 'А миллион тогда где?'), 'right');
+            play.innerHTML = '<div class="cost"><div><span>320 ₽ − 40 ₽ − 0 ₽</span></div><div><span>Итог сделки</span><b>+280 ₽</b></div></div>' + button(order === VAULT_FIRST ? 'К черновику' : 'Проверить сейф');
+        } else {
+            speak('Павел', 'За перенос сделки на ночь взяли <mark>0 ₽.</mark> Смахни комиссию, чтобы вычесть её.');
+            play.innerHTML = `<div class="cost"><div><span>Разница</span><b>+320 ₽</b></div><div><span>За перенос на ночь</span><b>0 ₽</b></div></div><button type="button" class="charge" id="journal-fee">${zap}<span>Комиссия</span><b>−40 ₽</b>${arrow}</button>`;
+        }
+    }
+    function vault() {
+        if (vaultOpen) speak('Спиди', order === VAULT_FIRST ? 'В работе миллион, из них <mark>100 000 ₽</mark> свои. А сколько принесла сделка?' : '<mark>100 000 ₽</mark> Никиты, ещё 900 000 ₽ дала фирма. Вот откуда миллион!', 'right');
+        else speak('Павел', 'В сейфе миллион. Только один слиток Никиты. Найди букву <mark>«Н».</mark>');
+        const shelf = vaultOpen ? '<span>Никита · 100 000 ₽</span><span>Фирма · 900 000 ₽</span>' : '<span>1 слиток = 100 000 ₽</span><b>× 10</b>';
+        const bars = Array.from({ length: 10 }, (_, i) => {
+            const letter = i === barPos ? 'Н' : 'Ф';
+            return `<button type="button" class="ingot ${vaultOpen ? i === barPos ? 'mine' : 'faded' : ''}" data-i="${i}" aria-label="Слиток ${letter}" ${vaultOpen ? 'disabled' : ''}><i>${letter}</i></button>`;
+        }).join('');
+        play.innerHTML = `<div class="safe"><div class="shelf">${shelf}</div><div class="bars">${bars}</div></div>` +
+            (vaultOpen ? button(order === VAULT_FIRST ? 'Проверить сделку' : 'К черновику') : '<div class="readout">Н — Никита　·　Ф — фирма</div>');
+    }
+    function lastPage() {
+        if (ending === 'letter') {
+            speak('Спиди', 'Миллион был в работе. Никита заработал <mark>280 ₽.</mark> Сотри лишнее!', 'right');
+            play.innerHTML = draft('я заработал миллион!', true) + '<div class="readout swipeCue">←　Проведи по сообщению　→</div>';
+        } else if (ending === 'fixed') {
+            speak('Никита', 'Фух! Ещё секунда, и мама бы уже <mark>выбирала дачу!</mark>', 'middle', 'red');
+            play.innerHTML = draft('я спать. До утра!') + button('На старт');
+        } else {
+            speak('Павел', 'Спиди бежит сам. Смахни <mark>вправо</mark> по дороге, чтобы сменить полосу.');
+            play.innerHTML = '<div class="road" tabindex="0" role="button" aria-label="Перестроиться вправо"><i class="stripe"></i><div class="goRight">››</div><div id="journal-token"><img draggable="false" alt="Спиди" src="img/heroes/speedy.webp"></div></div><div class="readout roadCue">Смахни вправо　⟶</div>';
+        }
+    }
+    function menu() {
+        if (requestedMenu || destroyed) return;
+        requestedMenu = true;
+        onMenu();
+    }
+    function run() {
+        if (requestedRun || requestedMenu || destroyed || ending !== 'road') return;
+        requestedRun = true;
+        const road = $('.road');
+        road.classList.add('won');
+        road.setAttribute('aria-disabled', 'true');
+        road.tabIndex = -1;
+        get('token').style.removeProperty('--steer');
+        label('Поехали!', 'run');
+        burst(79, 78);
+        onRun();
+    }
+    function act(target, keyboard = false) {
+        if (!target || destroyed) return;
+        if (target === get('menu')) return menu();
+        if (requestedRun || requestedMenu) return;
+        if (target === get('prev')) return back();
+        if (target === get('skip') || target === get('check')) return go(1);
+        if (target === get('again')) return go(2);
+        if (target === get('forward')) {
+            if (index !== 7) return go(index + 1);
+            ending = 'road';
+            lastPage();
+            $('.road').focus({ preventScroll: true });
+        } else if (target.hasAttribute('data-bet')) {
+            vote = target.dataset.bet;
+            forecast();
+            get('check').focus({ preventScroll: true });
+        } else if (target === foil) {
+            revealed = true;
+            receipt();
+            get('again').focus({ preventScroll: true });
+        } else if (target.hasAttribute('data-check')) {
+            if (target.dataset.check === '1') {
+                go(index + 1);
+                burst(82, 49);
+            } else {
+                target.classList.add('spent');
+                target.disabled = true;
+                feedback('Это чек Наташи. Ищи <mark>1 000 000 ₽</mark> на другой бумажке.');
+                focusPage();
+            }
+        } else if (target === get('trade')) selectRoute(TRADE_FIRST);
+        else if (target === get('vault')) selectRoute(VAULT_FIRST);
+        else if (target.hasAttribute('data-side')) {
+            if (quotes.has(target.dataset.side)) return;
+            quotes.add(target.dataset.side);
+            scanner();
+            if (quotes.size === 2) burst(50, 81);
+            ($('.offer[aria-pressed=false]') || get('forward')).focus({ preventScroll: true });
+        } else if (target === get('fee')) {
+            paid = true;
+            shield();
+            burst(84, 58);
+            get('forward').focus({ preventScroll: true });
+        } else if (target.hasAttribute('data-i')) {
+            if (Number(target.dataset.i) !== barPos) {
+                target.classList.add('faded');
+                feedback('«Ф» — деньги фирмы. Слиток Никиты отмечен <mark>буквой «Н».</mark>');
+                return;
+            }
+            vaultOpen = true;
+            vault();
+            burst(81, 61);
+            get('forward').focus({ preventScroll: true });
+        } else if (target === get('edit')) {
+            ending = 'fixed';
+            lastPage();
+            get('forward').focus({ preventScroll: true });
+        } else if (target.matches('.road') && keyboard) run();
+    }
+    on('click', event => {
+        if (suppressClick && event.detail !== 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            suppressClick = false;
+            return;
+        }
+        act(event.target.closest('button, [role="button"]'), event.detail === 0);
+    });
+
+    // A drag can replace the touched element. Its compatibility click must not
+    // activate a newly revealed button at the same coordinates.
+    let drag = null;
+    const dragSelector = '#journal-foil, #journal-edit, #journal-fee, .road';
+    on('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressClick = false;
+        const target = event.target.closest(dragSelector);
+        if (!target || requestedRun || requestedMenu) return;
+        drag = { target, id: event.pointerId, x: event.clientX, y: event.clientY, lo: event.clientX, hi: event.clientX, box: target.getBoundingClientRect() };
+        target.setPointerCapture(event.pointerId);
+    });
+    function updateDrag(event) {
+        const { target, box, x, y } = drag;
+        const dx = event.clientX - x, dy = event.clientY - y;
+        const horizontal = Math.abs(dx) >= 30 && Math.abs(dx) > Math.abs(dy);
+        if (target === foil) {
+            drag.lo = Math.min(drag.lo, event.clientX);
+            drag.hi = Math.max(drag.hi, event.clientX);
+            const left = Math.max(0, 100 * (drag.lo - box.left - 8) / box.width);
+            const right = Math.min(100, 100 * (drag.hi - box.left + 8) / box.width);
+            foil.style.clipPath = `polygon(0 0,${left}% 0,${left}% 100%,${right}% 100%,${right}% 0,100% 0,100% 100%,0 100%)`;
+            return drag.hi - drag.lo > .38 * box.width;
+        }
+        if (target.matches('.road')) {
+            get('token').style.setProperty('--steer', Math.max(0, Math.min(66, dx)) + 'px');
+            return horizontal && dx > 0;
+        }
+        if (target === get('fee')) {
+            target.style.setProperty('--shift', Math.max(-86, Math.min(86, dx)) + 'px');
+            target.classList.toggle('ready', horizontal);
+        } else target.style.setProperty('--rub', Math.min(100, Math.abs(dx) / 1.4) + '%');
+        return horizontal;
+    }
+    function cancelDrag() {
+        if (!drag) return;
+        const { target, id } = drag;
+        drag = null;
+        if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
+        target.style.removeProperty('clip-path');
+        target.style.removeProperty('--shift');
+        target.style.removeProperty('--rub');
+        target.classList.remove('ready');
+        get('token')?.style.removeProperty('--steer');
+    }
+    on('pointermove', event => {
+        if (drag?.id === event.pointerId) updateDrag(event);
+    });
+    on('pointerup', event => {
+        if (drag?.id !== event.pointerId) return;
+        const { target, x, y } = drag;
+        const accepted = updateDrag(event);
+        const moved = Math.hypot(event.clientX - x, event.clientY - y) >= 12;
+        cancelDrag();
+        if (!accepted && !moved) return;
+        suppressClick = true;
+        event.preventDefault();
+        if (accepted) {
+            if (target.matches('.road')) run();
+            else act(target);
+        } else if (target.matches('.road')) $('.roadCue').textContent = 'Проведи слева направо　⟶';
+    });
+    on('pointercancel', cancelDrag);
+    on('lostpointercapture', event => {
+        if (drag?.id === event.pointerId) cancelDrag();
+    });
+    on('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Escape' || event.key === 'Backspace') {
+            event.preventDefault();
+            menu();
+        } else if (event.key === 'Tab') {
+            const focusable = [...root.querySelectorAll('button:not(:disabled),[tabindex="0"]')].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+            const last = focusable[focusable.length - 1];
+            if (last && (event.shiftKey ? document.activeElement === focusable[0] || document.activeElement === root : document.activeElement === last)) {
+                event.preventDefault();
+                (event.shiftKey ? last : focusable[0]).focus();
+            }
+        } else if (!requestedRun && !requestedMenu) {
+            if (event.key === 'ArrowLeft' && index > 0) {
+                event.preventDefault();
+                back();
+            } else if (event.key === 'ArrowRight' && ending === 'road' && index === 7) {
+                event.preventDefault();
+                run();
+            } else if (event.key === 'ArrowRight' && index === 0) {
+                event.preventDefault();
+                go(1);
+            } else if (event.target.matches('[role="button"]') && ['Enter', ' '].includes(event.key)) {
+                event.preventDefault();
+                act(event.target, true);
+            }
+        }
+    });
+
+    draw();
+    focusPage();
+    return {
+        setStatus(text, retry = false) {
+            if (destroyed) return;
+            const status = get('status');
+            status.textContent = text || '';
+            if (retry) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.id = 'journal-retry';
+                button.className = 'big';
+                button.textContent = 'Повторить запуск';
+                button.onclick = () => location.reload();
+                status.append(button);
+            }
+            status.hidden = !text;
+            page.classList.toggle('waiting', Boolean(text));
+            if (text) focusPage();
+        },
+        destroy() {
+            if (destroyed) return;
+            destroyed = true;
+            listeners.abort();
+            cancelDrag();
+            const restore = root.contains(document.activeElement);
+            root.remove();
+            if (restore && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+        },
+    };
+}

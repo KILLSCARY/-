@@ -1,6 +1,7 @@
 // Главная (плитки 01–05), вкладка «Герои» (карусель с портретами), кейсы с лентой наград и NS Store.
 
 import { tg } from "./tg.js";
+import { activeJournal, openJournal } from "./journal-entry.js";
 import { GorillaGuide } from "./guide.js";
 import { HeroVoices, voiceBubble, voiceText } from "./voice.js";
 import { prize } from "./prize.js";
@@ -58,14 +59,6 @@ export class Hub {
         this.guide = new GorillaGuide(this);
         this.voices = new HeroVoices(this); // ГС-отзывы в карточках героев
         this.learn = new Learn(this); // «Тренажёр»: уроки и мини-игры про биржу
-        // Предзагружаем комикс-интро во время загрузочного экрана, чтобы на 100% открыть его без мигания меню
-        if (this.shouldShowIntro()) {
-            this.introMod = import("./comic-intro.js").then((m) => {
-                this.showIntroFn = m.showComicIntro;
-                m.preloadComicArt?.();
-                return m;
-            }).catch(() => null);
-        }
         const daily = $("daily");
         daily.addEventListener("keydown", (e) => {
             if (e.key === "Tab") e.preventDefault(); // у окна одно действие
@@ -260,12 +253,10 @@ export class Hub {
         $("w-nss").textContent = short(this.meta?.nss || 0);
         $("w-cards").textContent = short(p.cards || 0); // карты от девушек на обочине (в Telegram баланс — с сервера)
         $("menu-best").textContent = short(this.game.best);
-        const ch = p.chapter();
-        const comicDone = !!(p.data.introSeen || ch.done);
+        const comicDone = !!p.data.introSeen;
         const progress = comicDone ? 100 : 0;
-        const stage = comicDone ? "Комикс пройден · 6 кадров" : "Комикс с Пашей · 6 кадров";
-        $("chap-name").textContent = comicDone ? "3D-раннер и ачивки открыты" : stage;
-        $("chap-num").textContent = comicDone ? "6 / 6" : "0 / 6";
+        $("chap-name").textContent = comicDone ? "Чей миллион? · Пройдено" : "Комикс «Чей миллион?»";
+        $("chap-num").textContent = comicDone ? "8 / 8" : "0 / 8";
         $("chap-bar").style.width = progress + "%";
         // плитки главной
         // плитка карты: в каком районе сейчас забег
@@ -281,7 +272,7 @@ export class Hub {
         $("tile-heroes-sub").textContent = hero?.name ?? "";
         $("tile-heroes-thumb").style.backgroundImage = hero?.portrait ? `url('${hero.portrait}')` : "none";
         $("tile-chap-name").textContent = "Комикс";
-        $("tile-chap-sub").textContent = comicDone ? "Пересмотреть · 6 кадров" : "Открыть · 6 кадров";
+        $("tile-chap-sub").textContent = comicDone ? "Пересмотреть · 8 кадров" : "Открыть · 8 кадров";
         $("tile-chap-bar").style.width = progress + "%";
         $("tile-earned").textContent = `${fmt(p.data.earned || 0)} золота`;
         document.querySelector(".hub").dataset.tab = this.current;
@@ -293,81 +284,43 @@ export class Hub {
         if (this.current === "settings") this.renderSettings();
     }
 
-    shouldShowIntro() {
-        const forceIntro = /[?&](intro|comic)=1/.test(location.search) && !this.introForced;
-        return forceIntro || (!this.p.data.introSeen && !this.guide.done);
+    get introOpen() { return !!activeJournal; }
+
+    // На холодном старте журнал уже открыт из index.html. При повторе создаём его здесь.
+    playIntro() {
+        if (this.game.state !== "menu" || this.guide.active || activeJournal?.ready) return;
+        const journal = activeJournal || openJournal();
+        journal.ready = () => this.finishJournal(journal);
+        journal.ready();
     }
 
-    // Вызывается в bootWatch ровно на 100% загрузки, до исчезновения #boot: с таймаутом 4с чтобы #boot не повис на плохой сети
-    async startBootIntro() {
-        if (this.introOpen || this.guide.active || this.game.state !== "menu") return false;
-        if (!this.shouldShowIntro()) return false;
-        this.introForced = true;
-        if (!this.showIntroFn) {
-            try {
-                const m = await Promise.race([
-                    this.introMod || import("./comic-intro.js"),
-                    new Promise((r) => setTimeout(() => r(null), 4000)),
-                ]);
-                if (m?.showComicIntro) this.showIntroFn = m.showComicIntro;
-                else return false;
-            } catch { return false; }
-        }
-        this.playIntro();
-        return true;
-    }
-
-    // Сначала комикс-интро (если ещё не запущено на 100% загрузки), затем ежедневная награда.
-    showWelcome() {
-        clearTimeout(this.welcomeTimer);
-        if (this.guide.active || this.introOpen || this.game.state !== "menu" || this.learn?.playing) return;
-        if (document.querySelector(".modal:not([hidden])") || !$("case-open").hidden) return;
-        if (document.getElementById("boot")) {
-            this.welcomeTimer = setTimeout(() => this.showWelcome(), 250);
-            return;
-        }
-        if (this.shouldShowIntro()) { this.introForced = true; this.playIntro(); return; }
-        this.showDaily();
-    }
-
-    playIntro({ replay = false } = {}) {
-        if (this.introOpen) return;
-        this.introOpen = true;
-        const done = (res) => {
-            const how = typeof res === "string" ? res : res?.how || "skip";
-            const capital = typeof res === "object" ? res?.capital || "" : "";
-            this.introOpen = false;
-            const d = this.p.data;
-            const firstFinish = !d.introSeen;
-            d.introSeen = true;
-            d.phoneSceneSeen = true;
-            d.exam = true;
-            d.story = Math.max(d.story || 0, 1);
-            d.mizBeaten = true;
-            d.storyBoss = null;
-            delete d.storyRouteDraft;
-            this.p.save();
-            this.render();
-            this.game.wakeLoop?.();
-            if (how === "anketa") {
-                this.tab("run");
-                openPmbAnketa(this.game, { extra: "После комикса с Пашей (Москва-Сити)", capital });
-                return;
+    async finishJournal(journal) {
+        if (!journal.action || journal.starting || activeJournal !== journal) return;
+        if (journal.action === "run" && this.game.heroLoading) return;
+        journal.starting = true;
+        try {
+            if (this.current !== "run") this.tab("run");
+            if (journal.action === "run") {
+                await this.game.start({ fromJournal: true });
+                if (this.game.state !== "playing" && this.game.state !== "paused") {
+                    throw new Error("Забег не начался");
+                }
+                const d = this.p.data;
+                if (!d.introSeen) {
+                    d.introSeen = true;
+                    this.p.save();
+                    this.render();
+                    if (!d.exam) setTimeout(() => this.toast("Знакомство с Пашей · забери 300 золота в Заданиях"), 900);
+                }
             }
-            if (how === "run" && this.game.state === "menu") { this.game.audio.unlock?.(); this.game.start(); if (firstFinish) setTimeout(() => this.toast("Ачивка «Знакомство с Пашей» · +300 золота в Заданиях"), 900); }
-            else if (!replay) {
-                this.showDaily();
-                if (firstFinish) setTimeout(() => this.toast("Ачивка «Знакомство с Пашей» · +300 золота в Заданиях"), 450);
-            }
-        };
-        if (this.showIntroFn) {
-            this.showIntroFn({ replay }).catch((error) => { console.warn("Комикс не запустился", error); return "skip"; }).then(done);
-            return;
+        } catch (error) {
+            console.error("Не удалось перейти из комикса к игре", error);
+            this.toast("Не удалось начать забег. Повтори запуск из меню.");
+        } finally {
+            journal.destroy();
+            this.game.wakeLoop();
         }
-        (this.introMod || import("./comic-intro.js"))
-            .then((m) => { this.showIntroFn = m.showComicIntro; return m.showComicIntro({ replay }); })
-            .catch((error) => { console.warn("Комикс не запустился", error); return "skip"; })
-            .then(done);
+        if (journal.action === "menu") this.showDaily();
     }
 
     // ---- настройки: музыка, звуки, вибрация, графика (хранятся в телефоне) ----
@@ -399,8 +352,8 @@ export class Hub {
         box.insertAdjacentHTML("beforeend", `<div class="card set-row set-q"><div class="card-main"><h3>Советы Гориллы</h3><p>Короткий комикс: где герои, награды и как играть.</p>
             <button id="btn-replay-guide" class="btn-small btn-ghost">Показать обучение</button></div></div>`);
         $("btn-replay-guide").onclick = () => this.guide.start({ replay: true });
-        box.insertAdjacentHTML("beforeend", `<div class="card set-row set-q"><div class="card-main"><h3>Интро</h3><p>Заставка и переписка с Наташей Инфокоуч, Павлом и Гориллой, как при первом запуске.</p>
-            <button id="btn-replay-intro" class="btn-small btn-ghost">Показать интро</button></div></div>`);
+        box.insertAdjacentHTML("beforeend", `<div class="card set-row set-q"><div class="card-main"><h3>Комикс «Чей миллион?»</h3><p>Проверь чек Наташи и помоги Спиди выйти на старт.</p>
+            <button id="btn-replay-intro" class="btn-small btn-ghost">Открыть комикс</button></div></div>`);
         $("btn-replay-intro").onclick = () => this.playIntro();
         // на время теста: сразу в бой с любым боссом, все герои; и «пройти всё заново»
         // карточка «Для теста» — пунктирная (служебная): боссы плитками с портретом и главой, герои — второстепенной кнопкой
@@ -440,7 +393,6 @@ export class Hub {
     showDaily() {
         if (this.guide.active || this.introOpen || this.learn?.playing) return;
         if (document.querySelector(".modal:not([hidden])") || !$("case-open").hidden || document.getElementById("boot")) return;
-        if (!this.guide.done) return this.showWelcome();
         const st = this.p.dailyState();
         const daily = $("daily"), claim = $("btn-daily");
         if (st.claimed || this.game.state !== "menu" || !daily.hidden) return;
@@ -694,17 +646,17 @@ export class Hub {
 
     renderChapters() {
         const d = this.p.data;
-        const done = !!(d.introSeen || d.exam);
+        const done = !!d.introSeen;
         $("chapter-list").innerHTML = `<article class="air-story is-comic">
-            <img src="img/comic/moscowcity.jpg" alt="Комикс с Павлом Инаковым и Спиди">
+            <img src="img/comic/fs_12_team_launch.jpg" alt="Комикс с Павлом Инаковым и Спиди">
             <div>
-                <h3>${done ? "Комикс пройден · 6 кадров" : "Комикс с Пашей · 6 кадров"}</h3>
-                <p>Разбор скама, объяснение арбитража на пирожках, проверка обвала −8%, 3 кита ПМБ и реальная сделка +57 000 ₽. После комикса — чистый 3D-раннер, задания и ачивки.</p>
+                <h3>${done ? "Чей миллион? · Пройдено" : "Чей миллион? · 8 кадров"}</h3>
+                <p>Раскрой чек Наташи, найди деньги Никиты в сейфе и выходи на старт. Свайп вправо запустит забег.</p>
             </div>
             <button type="button" class="btn btn-main" id="chapter-play">${done ? "Пересмотреть комикс с Пашей" : "Открыть комикс с Пашей"}</button>
             <button type="button" class="btn" id="chapter-scanner" ${this.game.heroLoading ? "disabled" : ""}>Бонус · 3D-Сканер Павла</button>
         </article>`;
-        $("chapter-play").onclick = () => this.playIntro({ replay: true });
+        $("chapter-play").onclick = () => this.playIntro();
         $("chapter-scanner").onclick = () => {
             if (this.game.heroLoading || this.game.state !== "menu") return;
             this.tab("run");
@@ -1038,6 +990,7 @@ export class Hub {
 
     // плитка 01 «Забег»: пока модель героя грузится — ждём
     updatePlay() {
+        if (!this.game.heroLoading) activeJournal?.ready?.();
         const btn = $("btn-play");
         if (!btn) return;
         btn.disabled = !!this.game.heroLoading;

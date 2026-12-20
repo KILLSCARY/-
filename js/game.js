@@ -349,8 +349,6 @@ class Game {
             for (const g of this.profile.granted || []) { // разовое начисление (GRANTS) — сказать, что пришло (валюта одна — USDT)
                 setTimeout(() => { this.hub.toast(`${g.text}: +${fmt(g.usdt)} золота`); this.audio.play("record"); }, 500);
             }
-            // После облака и загрузки: комикс Гориллы, затем выбор режима (после сюжета) и ежедневная награда
-            setTimeout(() => this.hub.showWelcome(), 1200);
         });
         window.addEventListener("online", () => this.profile.retryCloud().then(() => this.resumePrizeSync()));
 
@@ -740,7 +738,8 @@ class Game {
 
     // Старт только из меню или с экрана проигрыша. Отсчёт можно прервать (ушли в меню) — тогда забег не начнётся:
     // раньше он стартовал через 2,4 с всё равно, невидимо под меню
-    async start() {
+    async start({ fromJournal = false } = {}) {
+        if (this.hub.introOpen && !fromJournal) return;
         if (this.hub.guide.active) return;
         if ((this.state !== "menu" && this.state !== "over") || this.heroLoading) return;
         const entry = this.state;
@@ -748,6 +747,9 @@ class Game {
         this.startPending = true;
         try { await this.profile.ready; } finally { this.startPending = false; }
         if (this.state !== entry || this.heroLoading || this.hub.guide.active) return;
+        // Свайп в журнале ведёт в обычный забег, даже если в старом профиле
+        // осталась контрольная точка. Сама точка и результаты экзамена сохраняются.
+        if (entry === "menu") this.journalRun = fromJournal;
         this.dropIntroStage();
         this.world.placeNikitas();
         const chapterStory = this.story;
@@ -834,6 +836,7 @@ class Game {
         const told = this.questions && (this.story || this.nextBoss());
         if (lines && !tandemChase) setTimeout(() => { if (this.runId === run && this.state === "playing") this.speech(CHARACTERS.find((c) => c.id === this.heroId)?.name, pick(lines), 3000); }, told ? 9500 : 2600);
         this.state = "playing";
+        if (fromJournal) this.move(1);
         this.renderBoosts(); // кнопки бустов оживают со стартом
         this.audio.music("run");
         tg.guardClose(true);
@@ -995,6 +998,7 @@ class Game {
         }
         tg.guardClose(false);
         this.state = "menu";
+        this.journalRun = false;
         this.audio.music("menu");
         this.resetRun();
         this.renderMenu();
@@ -1273,6 +1277,7 @@ class Game {
 
     setupInput() {
         document.addEventListener("keydown", (e) => {
+            if (this.hub.introOpen) return;
             // В формах, разделах и диалогах ввод принадлежит интерфейсу, а не забегу под ним.
             if (e.defaultPrevented || e.target.isContentEditable || e.target.closest?.("input, textarea, select, .modal, #learn-play, #view-learn")) return;
             if (this.state === "storyroute" || (this.state === "menu" && (this.hub.current !== "run" || this.menuModal()))) return;
@@ -1811,10 +1816,11 @@ class Game {
         }
     }
 
-    // режим «с вопросами» (по умолчанию) или «просто бежать». Новый игрок идёт только по сюжету:
-    // свободные забеги открываются, когда весь сюжет пройден (экзамен Инакова сдан) — до этого настройка не действует
-    get questions() { return !this.storyDone; } // сюжет обязателен и проходится один раз, дальше только забеги на рекорд
-    get storyDone() { return !!this.profile?.data.exam; }
+    get questions() { return !this.journalRun && !this.storyDone; }
+    get storyDone() {
+        const d = this.profile?.data;
+        return !!(d?.exam || (d?.introSeen && !d.storyBoss && !d.storyRouteDraft && !d.story));
+    }
 
     applySettings() {
         const s = this.settings;
@@ -2046,10 +2052,11 @@ class Game {
                         setTimeout(() => this.start(), 80);
                         return;
                     }
-                    // Если новому игроку нужно интро — монтируем его сразу под #boot, чтобы при 100% не мигало меню
-                    try { await this.hub?.startBootIntro?.(); } catch {}
-                    boot.classList.add("out");
-                    setTimeout(() => boot.remove(), 500);
+                    // Комикс уже интерактивен. Подключаем к нему подготовленный движок
+                    // после синхронизации, которая может сменить выбранного героя.
+                    await this.profile.ready;
+                    boot.remove();
+                    this.hub.playIntro();
                 }, 50);
                 return;
             }
@@ -3175,7 +3182,7 @@ class Game {
 
     // Следующий босс, пока его глава не открыта: кто, в какой главе и сколько ещё заработать (USDT за все забеги, не очки)
     nextBoss() {
-        if (this.storyDone) return null;
+        if (!this.questions) return null;
         const s = STORIES[this.profile.data.story || 0];
         if (!s || this.story) return null;
         const need = Math.max(0, CHAPTERS[(s.chapter || 1) - 2]?.goal - this.profile.data.earned) || 0;

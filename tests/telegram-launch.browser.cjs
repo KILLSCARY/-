@@ -54,7 +54,10 @@ async function check(browser, mode) {
                 assert.match(await page.locator("#boot-sub").innerText(), /3D-графику/);
                 console.log("WebGL unavailable, recovery controls visible");
             } else {
-                await page.locator('[data-k="swipebtn"]').waitFor({timeout: 10000});
+                await page.locator('#journal [data-bet="up"]').waitFor({timeout: 10000});
+                assert.equal(await page.locator("#journal-pg").textContent(), "01");
+                assert.equal(await page.locator("#journal").count(), 1);
+                assert.equal(await page.locator("#daily").isVisible(), false);
                 assert.equal(await page.evaluate(() => !!window.game?.hub), true);
                 assert.equal(await page.evaluate(() => window.Telegram?.WebApp?.initDataUnsafe?.user?.id), telegram ? 777 : undefined);
             }

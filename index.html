@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>Покоритель Московской Биржи</title>
     <meta name="theme-color" content="#000000">
+    <link rel="preload" as="image" href="img/comic/fs_1_natasha.jpg" fetchpriority="high">
+    <link rel="modulepreload" href="js/journal.js">
+    <link rel="preload" as="style" href="css/journal.css">
     <style>
         /* Первый экран читается, даже пока грузятся стили и модули. */
         html { background: #050507; }
@@ -13,13 +16,17 @@
         :where(.boot-title span) { display: block; color: #43d5bc; }
         :where(#boot-recovery button) { padding: 12px; }
         :where(#boot-recovery a) { display: block; margin-top: 12px; color: #43d5bc; }
+        #boot[data-cover] { background: #070c12; padding: 0; place-content: normal; }
+        #boot[data-cover] > * { display: none; }
+        #boot[data-cover]::before { content: ""; width: min(100vw,455px); height: min(91%,874px);
+            justify-self: center; background: url("img/comic/fs_1_natasha.jpg") center 25% / cover no-repeat; }
     </style>
 </head>
 <body>
     <canvas id="game"></canvas>
     <i id="vig" aria-hidden="true"></i> <!-- виньетка лёгкой графики (рисует слой страницы, а не шейдер) -->
-    <!-- стартовая загрузка: видна сразу (до скриптов), пока не загрузятся герой, улица и модели -->
-    <div id="boot" class="boot">
+    <!-- Первый рисунок до монтирования комикса. При сбое здесь же появится повторный запуск. -->
+    <div id="boot" class="boot" data-cover>
         <p class="boot-kick">Игра к курсу</p>
         <h1 class="boot-title">Покоритель<span>Московской Биржи</span></h1>
         <p class="boot-pct" id="boot-pct">0<small>%</small></p>
@@ -36,6 +43,7 @@
         const sub = document.getElementById("boot-sub");
         const recovery = document.getElementById("boot-recovery");
         const retry = document.getElementById("boot-retry");
+        const boot = document.getElementById("boot");
         retry.onclick = () => location.reload();
 
         // Telegram закрывает свою заставку по web_app_ready (iOS/Android — TelegramWebviewProxy, Desktop — external.notify).
@@ -54,12 +62,22 @@
                 announced = true;
             } catch (error) { console.warn("Telegram Desktop: ждём готовности SDK", error); }
         }
+        // Локальные ссылки разработчика сразу открывают указанный режим.
+        const preview = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+            && /[?&](?:(?:chase|scanner|anketa|over)=1|freeboss=[^&]+)/.test(location.search);
+        if (preview) boot.removeAttribute("data-cover");
+        let journal;
+        const opening = preview ? null : import("./js/journal-entry.js").then(m => m.openJournal());
         const slow = setTimeout(() => {
+            boot.removeAttribute("data-cover");
             sub.textContent = "Загрузка идёт дольше обычного. Можно подождать или попробовать ещё раз.";
             recovery.hidden = false;
+            journal?.slow();
         }, 15000);
         const fail = (message) => {
             clearTimeout(slow);
+            journal?.destroy();
+            boot.removeAttribute("data-cover");
             sub.textContent = message;
             document.getElementById("boot-pct").hidden = true;
             document.getElementById("boot-seg").hidden = true;
@@ -94,14 +112,19 @@
             return loaded;
         })();
         const bootGame = async () => {
-            const sdkOk = await sdk;
-            if (telegram && !sdkOk && !window.Telegram?.WebApp) {
-                return fail("Не удалось загрузить Telegram. Проверь интернет и повтори запуск.");
-            }
             try {
+                journal = await opening;
+                const sdkOk = await sdk;
+                if (telegram && !sdkOk && !window.Telegram?.WebApp) {
+                    return fail("Не удалось загрузить Telegram. Проверь интернет и повтори запуск.");
+                }
                 await import("./js/game.js");
                 clearTimeout(slow);
                 if (window.game?.hub) recovery.hidden = true;
+                else {
+                    journal?.destroy();
+                    boot.removeAttribute("data-cover");
+                }
             } catch (error) {
                 console.error("Не удалось запустить игру", error);
                 fail("Не удалось загрузить игру. Проверь интернет и повтори запуск.");
@@ -113,7 +136,7 @@
     </script>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/intro.css">
-    <link rel="stylesheet" href="css/comic-intro.css">
+    <link rel="stylesheet" href="css/journal.css">
     <link rel="stylesheet" href="css/chase-mission.css">
     <link rel="stylesheet" href="css/scanner-mission.css">
     <link rel="stylesheet" href="css/anketa.css">
@@ -156,7 +179,7 @@
                     <button class="tile tile-heroes" data-go="heroes"><span class="n">02</span><span><span class="tile-name">Герои</span><span class="tile-sub" id="tile-heroes-sub"></span></span><span class="thumb" id="tile-heroes-thumb"></span></button>
                     <button class="tile" data-go="cases"><span class="n">03</span><span><span class="tile-name">Кейсы</span><span class="tile-sub" id="tile-cases-sub"></span></span></button>
                     <button class="tile" data-go="shop"><b class="badge" id="tile-shop-badge" hidden>1</b><span class="n">04</span><span><span class="tile-name">NS Store</span><span class="tile-sub" id="tile-shop-sub"></span></span></button>
-                    <button class="tile tile-chap" data-go="chapters"><span class="n">05</span><span><span class="tile-name" id="tile-chap-name">Глава 1</span><span class="tile-sub" id="tile-chap-sub"></span></span><span class="bar"><i id="tile-chap-bar"></i></span></button>
+                    <button class="tile tile-chap" data-go="chapters"><span class="n">05</span><span><span class="tile-name" id="tile-chap-name">Комикс</span><span class="tile-sub" id="tile-chap-sub"></span></span><span class="bar"><i id="tile-chap-bar"></i></span></button>
                     <button class="tile tile-rate" data-go="tasks"><b class="badge" id="tasks-badge" hidden></b><span><span class="tile-name">Задания</span></span></button>
                     <button class="tile tile-rate" data-go="rating"><span class="n">06</span><span><span class="tile-name">Рейтинг</span><span class="tile-sub" id="tile-rate-sub">Лучший забег</span></span><span class="arr" aria-hidden="true">→</span></button>
                     <button class="tile tile-rate" data-go="map"><span class="n">07</span><span><span class="tile-name">Карта</span><span class="tile-sub" id="tile-map-sub">Районы города</span></span><span class="arr" aria-hidden="true">→</span></button>

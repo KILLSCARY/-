@@ -13,13 +13,14 @@ test('интро подключено и не трогает DOM при импо
     await assert.doesNotReject(read('../img/intro/pavel_gold_57k.jpg'));
 });
 
-test('интро стартует сразу на 100% загрузки только у нового игрока и запускает первую главу', async () => {
+test('журнал запускается до движка независимо от профиля, повторный вход сохраняет прогресс', async () => {
+    const html = await read('../index.html');
+    const opening = html.indexOf('import("./js/journal-entry.js")');
+    assert.ok(opening >= 0 && opening < html.indexOf('import("./js/game.js")'));
+    assert.match(html, /rel="preload"[^>]+fs_1_natasha\.jpg/);
     const hub = await read('../js/hub.js');
-    assert.match(hub, /!this\.p\.data\.introSeen && !this\.guide\.done/);
-    assert.match(hub, /async startBootIntro\(/);
-    assert.match(hub, /how === "run"[^\n]*this\.game\.start\(\)/);
-    const game = await read('../js/game.js');
-    assert.match(game, /this\.hub\?\.startBootIntro\?\.\(\)/);
+    assert.doesNotMatch(hub, /shouldShowIntro|return this\.showWelcome\(\)|delete d\.storyRouteDraft/);
+    assert.match(hub, /await this\.game\.start\(/);
     const profile = await read('../js/profile.js');
     assert.match(profile, /d\.introSeen = !!\(d\.introSeen \|\| now\.introSeen\)/);
 });
@@ -62,11 +63,13 @@ test('сканер складывает результаты трёх сдело
 });
 
 test('единый комикс-интро и ачивки 3D-раннера подключены, ачивки начисляются ровно один раз', async () => {
-    const { showComicIntro } = await import('../js/comic-intro.js');
-    assert.equal(typeof showComicIntro, 'function');
+    const { showJournal } = await import('../js/journal.js');
+    assert.equal(typeof showJournal, 'function');
     const html = await read('../index.html');
-    assert.match(html, /css\/comic-intro\.css/);
-    for (const art of ['fs_1_natasha.jpg', 'fs_2_pavel_entry.jpg', 'fs_3_pies.jpg', 'fs_4_gold.jpg', 'fs_5_system.jpg', 'fs_6_moscowcity.jpg']) {
+    assert.match(html, /css\/journal\.css/);
+    const journal = await read('../js/journal.js');
+    for (const art of ['fs_1_natasha.jpg', 'fs_2_pavel_entry.jpg', 'fs_11_natasha_busted.jpg', 'fs_7_night_chaos.jpg', 'fs_8_scanner_screen.jpg', 'fs_10_swap_shield.jpg', 'fs_9_prop_vault.jpg', 'fs_12_team_launch.jpg']) {
+        assert.ok(journal.includes(art), art);
         await assert.doesNotReject(read(`../img/comic/${art}`));
     }
     const { achList, achReady, achClaim } = await import('../js/achievements.mjs');
