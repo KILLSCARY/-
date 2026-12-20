@@ -11,6 +11,12 @@ n = redis.call('INCR', KEYS[2])
 redis.call('HSET', KEYS[1], ARGV[1], n)
 return {n, 1}`;
 
+// Фиксируем право на бонус одновременно с анкетой. При обрыве его найдёт запрос meta.
+const SAVE_LEAD_LUA = `redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('RPUSH', KEYS[2], ARGV[2])
+if KEYS[3] then redis.call('HSETNX', KEYS[3], 'anketa:accepted', ARGV[3]) end
+return 1`;
+
 // p2p:cr:<tgId> — hash runId → «старт:сколько:последняя» (TTL), p2p:cards — hash tgId → баланс «Карт»
 const CARD_GRANT_LUA = `local v = redis.call('HGET', KEYS[1], ARGV[1])
 local bal = tonumber(redis.call('HGET', KEYS[2], ARGV[2]) or '0')
@@ -48,6 +54,7 @@ if redis.call('SISMEMBER', KEYS[1], ARGV[1]) == 1 then return {0, bal, 'dup'} en
 local d = tonumber(redis.call('GET', KEYS[2]) or '0')
 if d >= tonumber(ARGV[4]) then return {0, bal, 'day_limit'} end
 redis.call('SADD', KEYS[1], ARGV[1])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[5]) or 604800)
 redis.call('INCR', KEYS[2]); redis.call('EXPIRE', KEYS[2], 172800)
 return {1, redis.call('HINCRBY', KEYS[3], ARGV[2], tonumber(ARGV[3])), 'ok'}`;
 
@@ -69,6 +76,7 @@ export function memoryStore() {
     let taken = 0;
     const meta = new Map(), due = new Map(), promoIdx = new Map(), race = new Map();
     const lb = new Map(), lbr = new Map(), lbn = new Map(), lbp = new Map(), lbs = new Map(), tk = new Set(), leads = new Map(), refBy = new Map(), refs = new Map();
+    const leadAll = new Map(), leadQ = [], leadSent = new Set(), subCache = new Map();
     return {
         kind: "memory",
         async once(key) { if (seenOpen.has(`o:${key}`)) return false; seenOpen.add(`o:${key}`); return true; },
@@ -112,6 +120,19 @@ export function memoryStore() {
         async lbOnce(id) { const k = `${id}:#backfill`; if (tk.has(k)) return false; tk.add(k); return true; },
         // заявка не чаще раза в cd секунд; reset — снять блок (сообщение не дошло)
         async leadGate(id, ts, cd, reset) { if (reset) { leads.delete(id); return true; } const t = leads.get(id); if (t && ts - t < cd * 1000) return false; leads.set(id, ts); return true; },
+        // outbox-очередь заявок: сначала надёжно сохраняем, потом доставляем в Telegram
+        async leadSave(leadId, recordJson, bonusId) {
+            leadAll.set(leadId, recordJson);
+            leadQ.push(recordJson);
+            if (bonusId) tk.add(`${bonusId}:anketa:accepted`);
+        },
+        async leadDelivered(leadId) { leadSent.add(leadId); },
+        async leadIsDelivered(leadId) { return leadSent.has(leadId); },
+        async leadQueuePop(n = 15) { return leadQ.splice(0, n); },
+        async leadQueueRequeue(recordJson) { leadQ.unshift(recordJson); },
+        async leadQueueLen() { return leadQ.length; },
+        async subCacheGet(id, now = Date.now()) { const e = subCache.get(String(id)); if (!e || e.exp <= now) { subCache.delete(String(id)); return null; } return e.v; },
+        async subCacheSet(id, v, ttlSec, now = Date.now()) { subCache.set(String(id), { v: Boolean(v), exp: now + ttlSec * 1000 }); },
         async addEvent(id, event, ts) { const m = ev.get(id) || new Map(); if (!m.has(event)) m.set(event, ts); ev.set(id, m); },
         async events(id) { return Object.fromEntries(ev.get(id) || []); },
         async claim(id, total) { // атомарно в пределах процесса (JS однопоточный)
@@ -178,7 +199,10 @@ export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
         const lua = args[0] === "EVAL";
         const firstKey = lua ? 3 : 1, count = lua ? Number(args[2]) : 1;
         for (let i = firstKey; i < firstKey + count; i++) args[i] = args[i].replace(/^p2p:/, () => prefix + ":");
-        const r = await fetchImpl(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+        const opts = { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(args) };
+        if (typeof AbortSignal?.timeout === "function") opts.signal = AbortSignal.timeout(5000);
+        const r = await fetchImpl(url, opts);
+        if (r?.ok === false) throw new Error(`redis_http_${r.status}`);
         const j = await r.json();
         if (j.error) throw new Error(j.error);
         return j.result;
@@ -266,6 +290,42 @@ export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
             if (reset) { await cmd("DEL", `p2p:ld:${id}`); return true; }
             return (await cmd("SET", `p2p:ld:${id}`, String(ts), "NX", "EX", String(Math.max(1, cd)))) === "OK";
         },
+        // outbox-очередь заявок в Redis: заявка никогда не теряется при 429/сбое Telegram
+        async leadSave(leadId, recordJson, bonusId, now) {
+            const keys = ["p2p:leads:all", "p2p:leads:q"];
+            if (bonusId) keys.push(`p2p:tk:${bonusId}`);
+            const result = await cmd("EVAL", SAVE_LEAD_LUA, String(keys.length), ...keys, leadId, recordJson, String(now));
+            if (Number(result) !== 1) throw new Error("lead_save_unconfirmed");
+        },
+        async leadDelivered(leadId) {
+            await cmd("SADD", "p2p:leads:sent", String(leadId));
+            await cmd("EXPIRE", "p2p:leads:sent", String(30 * 86400));
+        },
+        async leadIsDelivered(leadId) {
+            return Number(await cmd("SISMEMBER", "p2p:leads:sent", String(leadId))) === 1;
+        },
+        async leadQueuePop(n = 15) {
+            const out = [];
+            for (let i = 0; i < n; i++) {
+                const item = await cmd("LPOP", "p2p:leads:q");
+                if (item == null) break;
+                out.push(item);
+            }
+            return out;
+        },
+        async leadQueueRequeue(recordJson) {
+            await cmd("LPUSH", "p2p:leads:q", recordJson);
+        },
+        async leadQueueLen() {
+            return Number((await cmd("LLEN", "p2p:leads:q")) || 0);
+        },
+        async subCacheGet(id) {
+            const v = await cmd("GET", `p2p:sub:${id}`);
+            return v === "1" ? true : v === "0" ? false : null;
+        },
+        async subCacheSet(id, v, ttlSec) {
+            await cmd("SET", `p2p:sub:${id}`, v ? "1" : "0", "EX", String(Math.max(5, Math.floor(ttlSec))));
+        },
         async addEvent(id, event, ts) { await cmd("HSETNX", `p2p:ev:${id}`, event, String(ts)); },
         async events(id) {
             const a = (await cmd("HGETALL", `p2p:ev:${id}`)) || [];
@@ -319,21 +379,39 @@ export function redisStore(url, token, fetchImpl = fetch, prefix = "p2p") {
         async refCount(id) { return Number((await cmd("SCARD", `p2p:refs:${id}`)) || 0); },
         async refList(id) { return (await cmd("SMEMBERS", `p2p:refs:${id}`)) || []; },
         async lbRows(ids) {
-            const rows = await Promise.all(ids.map(async (id) => {
-                const [score, name, photo] = await Promise.all([cmd("ZSCORE", "p2p:lbr", id), cmd("HGET", "p2p:lbn", id), cmd("HGET", "p2p:lbp", id)]);
-                return score == null ? null : { id, score: Number(score), name: name || "Игрок", photo: photo || "" };
-            }));
-            return rows.filter(Boolean);
+            if (!ids.length) return [];
+            const [scores, names, photos] = await Promise.all([
+                cmd("ZMSCORE", "p2p:lbr", ...ids),
+                cmd("HMGET", "p2p:lbn", ...ids),
+                cmd("HMGET", "p2p:lbp", ...ids),
+            ]);
+            const out = [];
+            for (let i = 0; i < ids.length; i++) {
+                if (scores?.[i] == null) continue;
+                out.push({ id: ids[i], score: Number(scores[i]), name: names?.[i] || "Игрок", photo: photos?.[i] || "" });
+            }
+            return out;
         },
     };
 }
 
-let cached;
+let cached, cachedKey = "";
 export function getStore(env = process.env) {
-    if (cached) return cached;
-    const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL, token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
-    // STORE_PREFIX в настройках Vercel; не задан — pmb: данные этой игры отдельно от P2P-игры в той же базе
-    cached = url && token ? redisStore(url, token, fetch, env.STORE_PREFIX || "pmb") : memoryStore();
+    const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL || "";
+    const token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN || "";
+    const prefix = env.STORE_PREFIX || "pmb";
+    const key = `${url}|${token}|${prefix}`;
+    if (cached && cachedKey === key) return cached;
+    if (cached && cachedKey === "__custom__") return cached;
+    if (!url || !token) {
+        if (env.NODE_ENV === "production" || env.VERCEL || env.CF_PAGES) {
+            console.error("[store] CRITICAL: Redis env vars missing in production, falling back to memoryStore!");
+        }
+        cached = memoryStore();
+    } else {
+        cached = redisStore(url, token, fetch, prefix);
+    }
+    cachedKey = key;
     return cached;
 }
-export function setStore(s) { cached = s; }
+export function setStore(s) { cached = s; cachedKey = "__custom__"; }

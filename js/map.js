@@ -158,9 +158,9 @@ export class CityMap {
         const storyGate = st === "hero" && !this.game.storyDone;
         const sceneReady = chapter && this.hub.p.data.storyBoss === this.game.story.id;
         const note = st === "soon" ? "Район строится."
-            : st === "hero" ? `${storyGate ? "После финала трёх глав здесь откроется забег на рекорд." : "Здесь можно бежать на рекорд."} Нужен Дима Мент или Саша Товарус. ${this.hub.p.owns(districtHero) ? `${target.name} уже в команде.` : `Каждый стоит ${HERO_UNLOCKS[districtHero].cards} слитков.`}`
+            : st === "hero" ? `${storyGate ? "После эфира с Павлом здесь откроется забег на рекорд." : "Здесь можно бежать на рекорд."} Нужен Дима Мент или Саша Товарус. ${this.hub.p.owns(districtHero) ? `${target.name} уже в команде.` : `Каждый стоит ${HERO_UNLOCKS[districtHero].cards} слитков.`}`
                 : st === "fixed" ? `${hero} бегает только в своём районе. Чтобы бежать здесь — выбери другого героя.`
-                    : sceneReady ? `В главе «${chapter.name}» уже началась встреча. Продолжи с места выбора.`
+                    : sceneReady ? "Эфир на станции уже начался. Вернись к чеку Наташи."
                     : chapter ? (st === "here" ? `Следующий забег главы «${chapter.name}» пройдёт здесь.` : `Здесь можно пройти главу «${chapter.name}».`)
                         : st === "here" ? "Выбран для следующего забега." : "Этот район можно выбрать для следующего забега.";
         const action = sceneReady && (st === "here" || st === "open") ? '<button class="btn btn-main" id="map-story">Продолжить сцену</button>'

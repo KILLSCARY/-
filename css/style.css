@@ -22,8 +22,8 @@
    бирюзовый акцент #12a898 / #6aebdf, заголовки Unbounded капсом (главный — «серебром»), текст Inter.
    Красный --danger — только для опасности: ошибка, удар, проигрыш, враг в бою. */
 :root {
-    /* общий верхний отступ Telegram (контент + системная зона + вырез) */
-    --tg-safe-top: calc(var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px) + env(safe-area-inset-top, 0px));
+    /* общий верхний отступ Telegram (без двойного подсчёта выреза на iOS Bot API 8.0+) */
+    --tg-safe-top: calc(var(--tg-content-safe-area-inset-top, 0px) + max(var(--tg-safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
     --font-display: "Unbounded", "Arial Black", sans-serif;
     --font-ui: "Oswald", "Arial Narrow", sans-serif;
     --font-body: "Inter Tight", "Inter", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -193,7 +193,7 @@ h2 { margin: 0 0 16px; font-size: 24px; }
     background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 22%, transparent 50%, rgba(0,0,0,.7) 62%, rgba(0,0,0,.97) 70%, #000 80%); }
 /* Главная (вариант C «Клуб»): слово-логотип, под ним пронумерованные плитки. 3D-сцена видна сверху. */
 #view-run { gap: 10px; padding-bottom: 12px; position: relative; min-height: 0; }
-.hub[data-tab="run"] .chap { display: none; } /* глава — плитка 05 */
+.hub:is([data-tab="run"], [data-tab="chapters"]) .chap { display: none; }
 .hub[data-tab="run"] .hub-top .plate { background: #12192bf0; border-color: #f8d15877; box-shadow: none; }
 #view-run .brand { padding-top: 9px; }
 #view-run .grow { flex: 1; min-height: 40px; }
@@ -387,6 +387,24 @@ h2 { margin: 0 0 16px; font-size: 24px; }
 
 /* ---- карточки ---- */
 .cards { display: flex; flex-direction: column; gap: 10px; }
+.air-story {
+    display: grid;
+    grid-template-columns: 80px 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    background: #141c25;
+    border: 1px solid #334053;
+    border-radius: 22px;
+}
+.air-story img { width: 80px; height: 100px; border-radius: 14px; object-fit: cover; object-position: 50% 24%; }
+.air-story h3 { margin: 0 0 6px; font: 700 16px/1.26 var(--font-display); color: #ffda80; }
+.air-story p { margin: 0; color: #c3ceda; font-size: 15px; line-height: 1.4; }
+.air-story .air-place, .air-story .btn { grid-column: 1 / -1; }
+.air-story .air-gold { color: #ffda80; font-weight: 700; }
+.air-place { padding-block-start: 14px; border-block-start: 1px dashed #465466; }
+.air-place p { font-weight: 700; color: #88e9d8; }
+.air-place button { margin-top: 10px; }
 .card {
     display: flex; align-items: center; gap: 12px; padding: 16px;
     border-radius: 20px; border: 1px solid var(--line); background: var(--card);
@@ -2461,17 +2479,74 @@ button.deck-start.is-return { background: #263e44; color: #c6f6e5; border-color:
 .mg-note { padding: 10px 14px; border-radius: 14px; text-align: left; cursor: pointer; color: var(--text); font: 600 13.5px var(--font-body);
     background: linear-gradient(90deg, rgba(242, 201, 76, .18), rgba(15, 27, 44, .95)); border: 1px solid rgba(242, 201, 76, .55); animation: mg-pop .35s ease both; }
 .mg-note b { color: #f2c94c; }
-/* ---- «Урок за минуту» на экране после забега ---- */
-.over-lesson { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 16px; text-align: left;
-    background: linear-gradient(120deg, rgba(18, 168, 152, .2), rgba(15, 27, 44, .92) 70%); border: 1px solid rgba(106, 235, 223, .35); }
-.over-lesson .label { margin: 0; color: var(--accent-hi); }
-.over-lesson b { font: 800 15px/1.25 var(--font-display); text-transform: uppercase; }
-.over-lesson p { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
-.over-lesson .btn-small { align-self: flex-start; margin-top: 6px; }
-.over-lesson .ol-a { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.over-lesson .ol-a .btn-small { margin: 0; }
-.over-lesson .btn-small.ok { background: rgba(53, 227, 155, .25); } .over-lesson .btn-small.bad { background: rgba(255, 107, 111, .25); }
-.over-lesson .ol-fb { color: var(--text); }
+/* ---- «Урок за минуту» на экране после забега (чистый тёмно-синий стиль игры, сбалансированная строка) ---- */
+.over-lesson {
+    display: flex; flex-direction: column; gap: 10px;
+    margin-top: 10px; padding: 12px 14px;
+    border-radius: 14px; text-align: left;
+    background: rgba(140, 180, 220, 0.06);
+    border: 1px solid rgba(140, 180, 220, 0.16);
+    cursor: pointer;
+    transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.over-lesson:hover { background: rgba(140, 180, 220, 0.09); border-color: rgba(106, 235, 223, 0.28); }
+.over-lesson.ol-quiz { cursor: default; }
+.over-lesson.ol-quiz:hover { background: rgba(140, 180, 220, 0.06); border-color: rgba(140, 180, 220, 0.16); }
+
+.ol-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.ol-kicker {
+    font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 500;
+    color: var(--accent-hi); letter-spacing: 0.01em;
+}
+.ol-reward {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 22px; padding: 0 8px; border-radius: 6px;
+    background: rgba(233, 194, 90, 0.12);
+    border: 1px solid rgba(233, 194, 90, 0.26);
+    font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 600;
+    font-variant-numeric: tabular-nums; color: var(--gold); white-space: nowrap;
+}
+.ol-reward .ico-usdt { width: 12px; height: 12px; flex: none; }
+
+.ol-main {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.ol-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ol-copy b {
+    font-family: var(--font-body); font-size: 16px; line-height: 20px; font-weight: 600;
+    text-transform: none; letter-spacing: 0; color: var(--text);
+}
+.ol-copy p {
+    margin: 0; font-size: 13px; line-height: 18px; color: var(--muted);
+}
+
+.ol-go {
+    flex: none; height: 36px; padding: 0 12px; border-radius: 10px; border: 0;
+    background: #0f8f82; color: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    font-family: var(--font-body); font-size: 13px; line-height: 16px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
+    transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ol-go:hover { background: #12a394; }
+.ol-go:active { transform: scale(0.97); }
+.ol-go svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.ol-sit { margin: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.ol-q { font-family: var(--font-body); font-size: 14px; line-height: 20px; font-weight: 600; text-transform: none; color: var(--text); }
+.over-lesson .ol-a { display: flex; flex-direction: column; gap: 6px; }
+.ol-opt {
+    width: 100%; min-height: 36px; padding: 8px 12px; border-radius: 10px; text-align: left;
+    background: rgba(140, 180, 220, 0.08); border: 1px solid rgba(140, 180, 220, 0.16);
+    color: var(--text); font-family: var(--font-body); font-size: 13px; line-height: 18px; font-weight: 500;
+    cursor: pointer; transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ol-opt:hover:enabled { background: rgba(140, 180, 220, 0.14); border-color: rgba(106, 235, 223, 0.32); }
+.ol-opt.ok { background: rgba(76, 195, 138, 0.18); border-color: rgba(76, 195, 138, 0.5); color: #d8f8e8; }
+.ol-opt.bad { background: rgba(227, 52, 58, 0.18); border-color: rgba(227, 52, 58, 0.5); color: #ffd4d6; }
+.over-lesson .ol-fb { margin: 0; font-size: 13px; line-height: 18px; color: #d8e5f2; }
 /* шапка урока прозрачная (сплошной тёмный фон выглядел отдельной коробкой на фоне с бирюзовым отсветом); прокрученный текст
    мягко тает у верхнего края области, а не срезается под шапкой */
 .lp-head { background: none; }
@@ -2500,8 +2575,25 @@ button.deck-start.is-return { background: #263e44; color: #c6f6e5; border-color:
 .lesson-readout span { display: block; color: #b3d4c9; font: 600 13px/1.2 var(--font-body); }
 .lesson-readout b { display: block; color: var(--deck-gold); font: 750 clamp(16px,4.6vw,23px)/1.18 var(--font-display); margin-top: 4px; }
 .lesson-output p { margin: 0; }
-.lesson-controls .deck-arrows [aria-pressed="true"] { color: #97a2ae; background: #2d3541; border-color: #414b58; }
-.lesson-controls .deck-start { min-width: 0; }
+.lesson-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 8px; }
+.lesson-tab {
+    min-height: 40px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid rgba(154, 212, 198, 0.24); background: rgba(11, 27, 34, 0.78);
+    color: #b7d7cc; font: 600 13px/1.2 var(--font-body); cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.lesson-tab[aria-pressed="true"] {
+    background: rgba(63, 210, 195, 0.18); border-color: #3fd2c3; color: #eef7f4;
+}
+.lesson-controls { justify-content: stretch; }
+.lesson-controls .deck-start { width: 100%; min-width: 0; }
+.deck-anketa {
+    width: 100%; min-height: 46px; margin-top: 12px; padding: 0 14px;
+    border-radius: 12px; border: 1px solid rgba(227, 180, 86, 0.45);
+    background: #e3b456; color: #161106; font: 600 13px/1.25 var(--font-body);
+    cursor: pointer; transition: opacity 160ms ease, transform 160ms ease;
+}
+.deck-anketa:active { transform: scale(0.98); opacity: 0.92; }
 .lesson-case,.mg-cover { display: grid; grid-template-columns: minmax(0,1fr) 29%; gap: 8px; align-items: center; padding-block: 8px; }
 .lesson-case p { margin: 0; }
 .lesson-case + h2 { margin-top: 4px; }
@@ -2880,6 +2972,8 @@ button.deck-start.is-return { background: #263e44; color: #c6f6e5; border-color:
 .with-activity .route-nav span { flex: 1; }
 .with-activity .route-nav button { flex-shrink: 0; padding: 0 10px; }
 .with-activity .route-case { display: none; }
+#story-route.fullscreen-activity { padding: 0; background: #07080d; }
+#story-route.fullscreen-activity .route-nav { display: none; }
 #chapter-activity { border: 0; width: 100%; display: block; flex: 1; min-height: 0; }
 .route-controls .route-back { min-height: 44px; padding: 8px; border-color: transparent; background: transparent; text-align: center; color: #bcdbd9; font-size: 14px; }
 #story-route button:focus-visible, #route-review summary:focus-visible { outline: 3px solid #83f2dd; outline-offset: -4px; }
@@ -2904,4 +2998,187 @@ button.deck-start.is-return { background: #263e44; color: #c6f6e5; border-color:
     #route-title { font-size: 21px; }
     #route-memory { margin-bottom: 8px; }
     .route-controls button { padding-block: 9px; }
+}
+
+/* ---------- Вызов босса и итог боя (#free-boss — родная палитра игры: глубокий синий + бирюзовый акцент) ---------- */
+#free-boss.duel-modal {
+    --dm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 95;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(5, 10, 19, 0.74);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-family: var(--font-body);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    animation: duel-fade 180ms var(--dm-ease) both;
+}
+#free-boss.duel-modal[hidden] { display: none; }
+@keyframes duel-fade { from { opacity: 0; } }
+
+.duel-sheet {
+    position: relative;
+    width: min(400px, 100%);
+    box-sizing: border-box;
+    padding: 20px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, #132338 0%, #0c1726 100%);
+    border: 1px solid rgba(140, 180, 220, 0.18);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    will-change: transform, opacity;
+    animation: duel-rise 260ms var(--dm-ease) both;
+}
+@keyframes duel-rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: none; }
+}
+
+.duel-handle-hit {
+    display: none;
+    justify-content: center;
+    padding: 4px 0 8px;
+    margin: -12px -20px -8px;
+    cursor: grab;
+    touch-action: none;
+}
+.duel-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(246, 249, 252, 0.22);
+}
+
+.duel-head {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+.duel-ava {
+    width: 72px;
+    height: 72px;
+    flex: none;
+    border-radius: 50%;
+    background-color: #16283f;
+    background-size: cover;
+    background-position: center 20%;
+    border: 2px solid rgba(227, 52, 58, 0.68);
+    box-shadow: inset 0 0 0 2px rgba(12, 23, 38, 0.45);
+}
+#free-boss[data-mode="win"] .duel-ava {
+    border-color: rgba(233, 194, 90, 0.78);
+}
+
+.duel-head-t {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.duel-label {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--accent-hi);
+}
+#free-boss[data-mode="win"] .duel-label { color: var(--gold); }
+#free-boss[data-mode="lose"] .duel-label { color: #ff7a7e; }
+
+.duel-title {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 20px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text);
+    text-wrap: balance;
+}
+
+.duel-text {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(5, 10, 19, 0.42);
+    border: 1px solid rgba(140, 180, 220, 0.12);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+    color: #c7d4e3;
+    font-variant-numeric: tabular-nums;
+}
+
+.duel-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.duel-sheet.is-arming .duel-actions { pointer-events: none; }
+.duel-sheet.is-arming .duel-btn { opacity: 0.76; }
+
+.duel-btn {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    padding: 0 16px;
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 140ms var(--dm-ease), border-color 140ms var(--dm-ease), transform 140ms var(--dm-ease), opacity 200ms var(--dm-ease);
+}
+.duel-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.duel-btn:active { transform: scale(0.985); }
+
+.duel-primary {
+    height: 48px;
+    background: #0f8f82;
+    color: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.duel-primary:hover { background: #12a394; }
+
+.duel-secondary {
+    height: 44px;
+    background: rgba(140, 180, 220, 0.08);
+    border-color: rgba(140, 180, 220, 0.2);
+    color: #e6eef7;
+    font-weight: 500;
+}
+.duel-secondary:hover {
+    background: rgba(140, 180, 220, 0.14);
+    border-color: rgba(140, 180, 220, 0.3);
+}
+
+@media (max-width: 520px) {
+    #free-boss.duel-modal {
+        place-items: end center;
+        padding: 0;
+    }
+    .duel-sheet {
+        width: 100%;
+        border-radius: 20px 20px 0 0;
+        border-bottom: 0;
+        padding: 16px 16px calc(20px + var(--tg-safe-area-inset-bottom, 0px) + env(safe-area-inset-bottom, 0px));
+    }
+    .duel-handle-hit { display: flex; margin: -8px -16px -4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #free-boss.duel-modal, .duel-sheet { animation: none; }
 }

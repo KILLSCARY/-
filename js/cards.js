@@ -268,7 +268,7 @@ export class CardGirls {
         if (v.z > 1 || Math.abs(v.x) > 1.1) { el.hidden = true; return; }
         const k = Math.min(1.1, Math.max(0.72, 1.2 + z / 70));
         const y = ((1 - v.y) / 2) * innerHeight, talk = document.getElementById("gorilla");
-        if (talk && !talk.hidden && y < talk.getBoundingClientRect().bottom + 30) { el.hidden = true; return; }
+        if (talk && !talk.hidden && y < 170) { el.hidden = true; return; }
         el.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${y}px) translate(-50%, -100%) scale(${k.toFixed(2)})`;
         el.hidden = false;
     }

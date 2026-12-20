@@ -2,6 +2,7 @@
 // прыгает через баки, подкатывается под «блокировки» и объезжает тачки.
 
 import { questAdd } from "./quests.mjs";
+import { achReady } from "./achievements.mjs";
 import { bossEntry, restoreBossJournal, needsBossSync, deliverBossRewards } from "./boss-sync.mjs";
 import { HERO_QUIRKS, TRUCKS, BOOST_TIME, NPCS, FREE_BOSS, NIKITA_BAG, bagLoot, bagRisk, NIKITA_PEEL, BALANCE, LINKS, DEATH_TEXT, TIPS, BOOT_TIPS, CHARACTERS, VIETNAM,QUALITY, QUALITY_TIERS, HERO_PERKS, UPGRADES, APPEAL_PRICE, APPEAL_ENABLED, CHAPTERS, POWERUPS, WALLS, QUESTIONS, CLIENT_TYPES, LANE_LABELS, WIND, VENT, HERO_SKILLS, BOSS, CHAPTER_BOSSES, BOSS_FIGHT, ARCHES, POLICE_OFFICER, CHASER, SKY, HERO_LINES, CHASER_LINES, BOOSTS, BOOST_LIMIT, STORIES, FIGHTERS, GORILLA, CHASE_GRUDGE, LOOK2, HEAT_AFTER, CINE, SOUNDS, CHASERS, heroFighter, GORILLA_HINT_CH2, CARDS, CARD_SHOP, CARD_DASH, LETTERS, CONTINUE_TIME, INTRO_CHASE } from "./config.js";
 import { CURVE, curveUniform, curveSide } from "./curve.js";
@@ -17,6 +18,9 @@ import { FramePacer, FrameMeter } from "./frame-timing.js";
 import { RenderScene } from "./render-scene.js";
 import { CardGirls } from "./cards.js";
 import { Hecklers } from "./hecklers.js";
+import { ChaseMission } from "./chase-mission.js";
+import { ScannerMission } from "./scanner-mission.js";
+import { openPmbAnketa } from "./anketa.js";
 import { prize } from "./prize.js";
 import { metaApi } from "./meta-client.js";
 import { META } from "./meta-rules.mjs";
@@ -31,9 +35,23 @@ import { RenderPass } from "./vendor/jsm/RenderPass.js";
 import { UnrealBloomPass } from "./vendor/jsm/UnrealBloomPass.js";
 import { ShaderPass } from "./vendor/jsm/ShaderPass.js";
 import { HeroGlowPass, markGlow } from "./heroglow.js";
-import { loadModel, releaseQueue, preloadModel, setModelAnisotropy, sharpen, upgradeTextures, setKtx2Renderer } from "./models.js";
+import { loadModel, releaseQueue, preloadModel, setModelAnisotropy, sharpen, upgradeTextures, setKtx2Renderer, disposeObject3D } from "./models.js";
 import { Audio } from "./audio.js";
 import { tg } from "./tg.js";
+
+// Полифил CanvasRenderingContext2D.roundRect для iOS 15.0–15.3 и старых Android WebView (< 99)
+if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii = 0) {
+        const r = Math.min(Array.isArray(radii) ? radii[0] : radii, Math.abs(w) / 2, Math.abs(h) / 2);
+        this.moveTo(x + r, y);
+        this.arcTo(x + w, y, x + w, y + h, r);
+        this.arcTo(x + w, y + h, x, y + h, r);
+        this.arcTo(x, y + h, x, y, r);
+        this.arcTo(x, y, x + w, y, r);
+        this.closePath();
+        return this;
+    };
+}
 
 // hex-цвета материалов — в sRGB, как в дизайне
 THREE.ColorManagement.legacyMode = false;
@@ -283,6 +301,21 @@ class Game {
             $("boot-retry").focus();
             return;
         }
+        // Защита от потери WebGL-контекста при сворачивании Telegram на iOS/Android
+        const glCanvas = this.renderer.domElement;
+        glCanvas.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            this.contextLost = true;
+            if (this.frameRequest) { cancelAnimationFrame(this.frameRequest); this.frameRequest = null; }
+            if (this.state === "playing") this.pause();
+        }, false);
+        glCanvas.addEventListener("webglcontextrestored", () => {
+            this.contextLost = false;
+            this.skyKey = null;
+            this.stillDrawn = false;
+            this.onResize();
+            this.wakeLoop();
+        }, false);
         window.game = this;
         this.bootWatch(); // стартовый экран загрузки — до готовности героя, улицы и моделей
         this.setupScene();
@@ -293,6 +326,8 @@ class Game {
         if (this.location) this.setLocation(this.location, true); // герой выбран раньше, чем построилась улица
         this.cards = new CardGirls(this); // девушки с золотым слитком у края дороги
         this.hecklers = new Hecklers(this); // активистки на обочине Дубая — кидаются в Диму и Сашу
+        this.chaseMission = new ChaseMission(this); // единая 3D-погоня за Наташей в тандеме с TikTok-эфиром
+        this.scannerMission = new ScannerMission(this); // 3D-забег со «Сканером Паши» прямо на основной улице
         this.world.camera = this.camera;
         this.rat = createRat();
         this.scene.add(this.rat, this.rat.userData.blob);
@@ -415,12 +450,12 @@ class Game {
         const el = this.renderer.domElement, w = el.clientWidth || window.innerWidth, h = el.clientHeight || window.innerHeight; // настоящий размер холста: window.inner* в Telegram отстаёт
         this.drawnW = el.clientWidth; this.drawnH = el.clientHeight;
         if (!w || !h) return; // окно ещё не развернулось (Telegram, фоновая вкладка): буферы нулевого размера — ошибки WebGL
-        // адаптация и тепловой ограничитель перемножаются (было 0,85 × 0,68 = 0,58: 450 пикселей в ширину — мыло, а кадров почти не прибавляло),
-        // поэтому на телефоне вместе они не опускают плотность ниже ×1,3 (на слабой графике — её собственной)
+        // адаптация и тепловой ограничитель на телефоне реально снижают плотность (до 0.85), чтобы держать ровные кадры
         const scale = (this.resScale || 1) * (this.heatScale || 1), full = Math.min(window.devicePixelRatio, this.tier.ratio);
-        const ratio = this.mobile ? Math.min(full, Math.max(1.3, full * scale)) : full * scale;
+        const ratio = this.mobile ? Math.min(full, Math.max(0.85, full * scale)) : full * scale;
         this.renderer.setPixelRatio(ratio);
         this.renderer.setSize(w, h, false);
+        this.canvasRect = el.getBoundingClientRect();
         this.composer.setPixelRatio(this.direct ? 1 : ratio);
         this.composer.setSize(this.direct ? 1 : w, this.direct ? 1 : h);
         // свечение считается в уменьшенном буфере: в 2 раза на компьютере, в 4 на телефоне
@@ -446,8 +481,8 @@ class Game {
         const key = `${Math.round(w / h * 100)}_${this.location}`;
         if (this.skyKey === key) return;
         this.skyKey = key;
-        // 1024 по ширине (было 512): небо растягивалось на экран телефона, и звёзды выходили крупными кругами
-        const W = 1024, H = Math.round(1024 * h / w), c = document.createElement("canvas");
+        // Компактный размер неба на мобильных (экономит ~11 МБ VRAM и время заливки в GPU)
+        const W = this.mobile ? 384 : 640, H = Math.min(this.mobile ? 512 : 960, Math.round(W * h / w)), c = document.createElement("canvas");
         c.width = W; c.height = H;
         const g = c.getContext("2d");
         const vn = this.location === "vietnam" && VIETNAM.sky;
@@ -542,6 +577,8 @@ class Game {
     setSkyCanvas(c) {
         const tex = new THREE.CanvasTexture(c);
         tex.encoding = THREE.sRGBEncoding;
+        tex.generateMipmaps = false;
+        tex.minFilter = THREE.LinearFilter;
         if (this.location === "vietnam") tex.wrapS = THREE.MirroredRepeatWrapping;
         tex.repeat.set(1 - SKY_DRIFT.zoom, 1 - SKY_DRIFT.zoom); // чуть крупнее экрана — есть куда плыть без краёв и повторов (driftSky)
         this.scene.background?.dispose?.();
@@ -659,8 +696,9 @@ class Game {
         this.slowLeft = 0;
         this.prevLane = 1;
         if (this.chaser) this.chaser.visible = false;
+        this.chaseMission?.stop("force");
+        this.scannerMission?.stop();
         this.flight = null;
-        if (this.rat.userData) this.rat.userData.clipT = null;
         this.phase = 0;
         this.nextRowZ = this.location === 'winter' ? -28 : -40;
         // стены-возражения: где следующая, серия правильных, ошибки по типам клиентов за забег
@@ -713,7 +751,7 @@ class Game {
         this.dropIntroStage();
         this.world.placeNikitas();
         const chapterStory = this.story;
-        if (chapterStory && this.profile.data.storyBoss === chapterStory.id) {
+        if (chapterStory && (this.profile.data.storyBoss === chapterStory.id || this.profile.data.story > 0)) {
             this.audio.unlock();
             this.recordStoryStart(chapterStory.id);
             return this.enterStoryRoute(chapterStory);
@@ -723,20 +761,10 @@ class Game {
             // Смена района тяжёлая: применяем выбор под затемнением до первого кадра сцены.
             const toLocation = () => this.setLocation(this.runLocation(chapterStory));
             if (chapterStory.id === 1 && !this.profile.data.phoneSceneSeen) {
-                this.state = "storyintro";
-                this.rat.position.set(0, 0, 0);
-                this.rat.rotation.set(0, 0, 0);
-                this.show("hud");
-                $("hud").hidden = true;
-                await this.underFade(async () => toLocation());
-                if (this.state !== "storyintro") return;
-                await new Promise(resolve => { this.phoneScene = new PhoneScene(this, resolve); });
-                this.phoneScene = null;
-                if (this.state !== "storyintro") return;
+                // Новое телефонное интро уже проигралось до старта забега — сразу идём в 3D-погоню за Наташей
                 this.profile.data.phoneSceneSeen = true;
                 (this.profile.data.storyIntros ||= {})[1] = true;
                 this.profile.save();
-                this.state = "menu";
             } else if (chapterStory.id > 1 && !(this.profile.data.chapterScenes || {})[chapterStory.id]) {
                 this.state = "storyintro";
                 this.rat.position.set(0, 0, 0);
@@ -789,25 +817,56 @@ class Game {
         setTimeout(() => { if (this.runId === run) cd.hidden = true; }, 700);
         if (!this.story?.chase && !this.heroCfg?.sick) this.introChase = INTRO_CHASE;
         this.applyBoosts(); // добавки тратятся, только когда забег точно начался
-        this.hub.loadFriends();
+        // loadFriends() больше не бьёт top(50) на старте каждого забега — таблица грузится при открытии «Рейтинга»
         const st = this.story;
+        const tandemChase = !!(st?.id === 1 && this.questions && !this.profile.data.mizBeaten);
+        if (tandemChase) this.chaseMission.start();
         const nb = this.nextBoss();
         const ch2 = !st && this.questions && this.profile.chapter().index === 1; // глава 2: намёк «Горилла = Павел» (v2.7 §13.2)
         if (ch2) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla(GORILLA_HINT_CH2, false, 3400), 900);
         if (!st && nb) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla(nb.text, false, 5200), ch2 ? 5600 : 900);
-        if (st && this.questions) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla((st.chase && !this.grudge && st.chaseHint) || st.hub || `${st.name}: ${st.title}. Страх ${st.fear}. После вопросов выберешь свой маршрут.`, true, 4500), 900);
+        if (st && this.questions && !tandemChase) setTimeout(() => this.runId === run && this.state === "playing" && this.gorilla((st.chase && !this.grudge && st.chaseHint) || st.hub || `${st.name}: ${st.title}. Страх ${st.fear}. После вопросов выберешь свой маршрут.`, true, 4500), 900);
         this.chaserSaid = false;
         const sick = this.heroCfg?.sick;
         if (sick) setTimeout(() => this.runId === run && this.state === "playing" && this.hub.toast(sick.start), 1200);
         const lines = HERO_LINES[this.heroId];
         // реплика героя — после подсказки Гориллы о главе или боссе (она выходит на старте), а не поверх неё
         const told = this.questions && (this.story || this.nextBoss());
-        if (lines) setTimeout(() => { if (this.runId === run && this.state === "playing") this.speech(CHARACTERS.find((c) => c.id === this.heroId)?.name, pick(lines), 3000); }, told ? 9500 : 2600);
+        if (lines && !tandemChase) setTimeout(() => { if (this.runId === run && this.state === "playing") this.speech(CHARACTERS.find((c) => c.id === this.heroId)?.name, pick(lines), 3000); }, told ? 9500 : 2600);
         this.state = "playing";
         this.renderBoosts(); // кнопки бустов оживают со стартом
         this.audio.music("run");
         tg.guardClose(true);
         if (document.hidden) this.pause(); // свернули приложение, пока забег запускался
+    }
+
+    // Живой 3D-забег со «Сканером Паши» прямо в основном 3D-движке (после эфира или ?scanner=1)
+    startScannerPreview() {
+        this.closeStoryRoute();
+        this.storyOn = false;
+        this.dropIntroStage();
+        this.world.placeNikitas();
+        this.setLocation("street");
+        this.endArrest();
+        const run = this.runId = (this.runId || 0) + 1;
+        this.audio.unlock();
+        this.resetRun();
+        $("daily").hidden = true;
+        $("mode").hidden = true;
+        this.show("hud");
+        this.introChase = 0;
+        const cd = $("countdown");
+        cd.hidden = false;
+        cd.textContent = "ПОГНАЛИ!";
+        cd.classList.remove("pop"); void cd.offsetWidth; cd.classList.add("pop");
+        this.audio.play("go");
+        setTimeout(() => { if (this.runId === run) cd.hidden = true; }, 650);
+        this.scannerMission.start();
+        this.state = "playing";
+        this.wakeLoop?.();
+        this.renderBoosts();
+        this.audio.music("run");
+        tg.guardClose(true);
     }
 
     // добавки из NS Store, купленные на этот забег: по одной каждой
@@ -920,6 +979,8 @@ class Game {
 
     toMenuNow() {
         this.closeStoryRoute();
+        this.chaseMission?.stop("force");
+        this.scannerMission?.stop();
         this.world.placeNikitas();
         this.dropIntroStage();
         this.endArrest();
@@ -942,7 +1003,7 @@ class Game {
     }
 
     pause() {
-        if (this.state !== "playing") return;
+        if (this.state !== "playing" || this.chaseMission?.morphStarted || this.scannerMission?.finishShown) return;
         this.state = "paused";
         this.audio.music("pause");
         this.show("pause");
@@ -958,6 +1019,8 @@ class Game {
 
     gameOver(cause) {
         this.rageOff();
+        this.chaseMission?.stop("force");
+        this.scannerMission?.stop();
         clearTimeout(this.headT);
         $("head-text").hidden = true;
         this.squash = null; // поймали в прыжке или на приземлении: шаг больше не идёт, и герой остался бы сжатым на всю сцену
@@ -1105,6 +1168,7 @@ class Game {
         el.textContent = text;
         el.hidden = false;
         el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+        this.headHalf = Math.min((el.offsetWidth || 160) / 2 + 8, innerWidth / 2);
         clearTimeout(this.headT);
         this.headT = setTimeout(() => { el.hidden = true; }, 2200);
         this.placeHeadText();
@@ -1114,7 +1178,7 @@ class Game {
         const el = $("head-text");
         if (el.hidden || !this.rat) return;
         const v = (this.headV ||= new THREE.Vector3()).set(this.x, this.y + 2.05, 0).project(this.camera);
-        const y = Math.max(96, ((1 - v.y) / 2) * innerHeight), half = Math.min(el.offsetWidth / 2 + 8, innerWidth / 2);
+        const y = Math.max(96, ((1 - v.y) / 2) * innerHeight), half = this.headHalf || 88;
         const x = Math.min(innerWidth - half, Math.max(half, ((v.x + 1) / 2) * innerWidth));
         el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
     }
@@ -1126,12 +1190,17 @@ class Game {
 
     submitRun() {
         if (!(this.distance > 0)) return;
+        const beforeAch = achReady(this.profile.data);
+        this.profile.data.bestDist = Math.max(this.profile.data.bestDist || 0, Math.floor(this.distance));
         this.quest("dist", this.distance, "max");
         this.quest("usdt", Math.max(0, this.usdt - (this.questUsdt || 0)));
         this.questUsdt = this.usdt; // после апелляции забег тот же: считаем только новое
         if (this.questRun !== this.runId) { this.questRun = this.runId; this.quest("runs"); }
         this.profile.save();
         this.hub.renderTasksDot();
+        if (achReady(this.profile.data) > beforeAch) {
+            setTimeout(() => this.hub.toast("Новая ачивка открыта · забери в «Заданиях»"), 450);
+        }
         const got = (r) => { // NSS за забег: 1 за 200 м, начисляет сервер после проверки результата
             if (!r?.meta) return;
             this.hub.meta = r.meta;
@@ -1271,6 +1340,7 @@ class Game {
                 this.frameRequest = null;
             } else {
                 this.wakeLoop();
+                this.profile.retryCloud();
                 this.profile.ready.then(() => this.resumePrizeSync());
             }
         });
@@ -1432,7 +1502,7 @@ class Game {
 
     loop(now = performance.now()) {
         // В фоне не прогреваем модели и не обновляем сцену. После возврата нет накопленного dt.
-        if (document.hidden || this.sceneCovered()) {
+        if (document.hidden || this.contextLost || this.sceneCovered()) {
             this.clock.getDelta();
             this.pacer.reset();
             this.frameMeter.reset();
@@ -1450,7 +1520,8 @@ class Game {
             this.clock.getDelta();
             return;
         }
-        if (!still && this.world.warmQueue.length && now - (this.lastWarm || 0) > 400) this.warmUp();
+        // Компиляцию шейдеров и прогрев текстур делаем только вне активного забега, чтобы не фризить игрока на 100–600 мс
+        if (!still && this.state !== "playing" && this.world.warmQueue.length && now - (this.lastWarm || 0) > 400) this.warmUp();
         if (!still && !this.pacer.ready(now, this.frameBudget())) return;
         // шаг времени сглажен: таймер телефона «гуляет» на ±2–4 мс, и без сглаживания дорога едет рывками.
         // Настоящий провал кадра (шаг заметно длиннее обычного) не сглаживаем — иначе мир «отстанет»
@@ -1757,12 +1828,17 @@ class Game {
     warmUp() {
         this.lastWarm = performance.now();
         const g = new THREE.Group();
-        for (const o of this.world.warmQueue.splice(0)) g.add(o);
+        const items = this.world.warmQueue.splice(0);
+        for (const o of items) g.add(o);
         g.position.set(0, 0, -12);
         this.scene.add(g);
         this.renderer.compile(this.scene, this.camera);
         this.initTextures(g);
         this.scene.remove(g);
+        // Освобождаем временные клоны SkinnedMesh/skeleton.boneTexture после прогрева (общие геометрии/текстуры не трогаем)
+        for (const o of items) {
+            o.traverse((n) => { if (n.isSkinnedMesh && n.skeleton) n.skeleton.dispose(); });
+        }
         this.world.winter?.bakeHouses(this.renderer);
     }
 
@@ -1874,16 +1950,18 @@ class Game {
         return 1000 / 12;
     }
 
-    // сцену целиком закрывает фон разделов («Герои», «Кейсы», «NS Store», «Главы») или экран открытия кейса
+    // сцену целиком закрывает фон разделов, интро или полноэкранная анкета
     sceneCovered() {
-        if (this.state === "storyroute" || this.hub?.guide?.active) return true;
+        if (this.state === "storyroute" || this.hub?.guide?.active || this.hub?.introOpen) return true;
+        const pmbAnketa = document.getElementById("pmb-anketa");
+        if (pmbAnketa && !pmbAnketa.hidden) return true;
         if (this.state === "bossintro" && !$("boss-splash").hidden) return true;
         return this.state === "menu" && ((this.hub?.current && this.hub.current !== "run") || !$("case-open").hidden);
     }
 
-    // поверх меню открыто окно (анкета, выбор режима, ежедневная награда)
+    // поверх меню открыто окно (анкета, выбор режима, ежедневная награда — проверяем динамически, чтобы видеть и #pmb-anketa)
     menuModal() {
-        return this.state === "menu" && (this.modalEls ||= [...document.querySelectorAll(".modal")]).some((el) => !el.hidden);
+        return this.state === "menu" && Boolean(document.querySelector(".modal:not([hidden])"));
     }
 
     // Выбор персонажа: модель грузится один раз, клипы прыжка и подката подгоняются под их длительность
@@ -1927,6 +2005,47 @@ class Game {
                 // шейдеры всей сцены — сейчас, под экраном загрузки, а не первым кадром меню
                 setTimeout(async () => {
                     try { this.renderer.compile(this.scene, this.camera); } catch {}
+                    const isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+                    const forceChase = isLocalDev && /[?&]chase=1/.test(location.search);
+                    const forceScanner = isLocalDev && /[?&]scanner=1/.test(location.search);
+                    const previewBoss = isLocalDev ? new URLSearchParams(location.search).get("freeboss") : null;
+                    if (previewBoss) {
+                        boot.classList.add("out");
+                        setTimeout(() => boot.remove(), 350);
+                        setTimeout(() => this.previewFreeBoss(previewBoss), 120);
+                        return;
+                    }
+                    if (isLocalDev && /[?&]anketa=1/.test(location.search)) {
+                        boot.classList.add("out");
+                        setTimeout(() => boot.remove(), 350);
+                        setTimeout(() => openPmbAnketa(this, { extra: "Предпросмотр анкеты предзаписи" }), 120);
+                        return;
+                    }
+                    if (isLocalDev && /[?&]over=1/.test(location.search)) {
+                        boot.classList.add("out");
+                        setTimeout(() => boot.remove(), 350);
+                        setTimeout(() => {
+                            this.usdt = 261; this.distance = 420;
+                            this.gameOver("truck");
+                        }, 120);
+                        return;
+                    }
+                    if (forceScanner) {
+                        boot.classList.add("out");
+                        setTimeout(() => boot.remove(), 400);
+                        setTimeout(() => this.startScannerPreview(), 80);
+                        return;
+                    }
+                    if (forceChase) {
+                        const d = this.profile.data;
+                        d.introSeen = true; d.phoneSceneSeen = true;
+                        d.story = 0; d.exam = false; d.mizBeaten = false; d.storyBoss = null; delete d.storyRouteDraft;
+                        this.profile.save();
+                        boot.classList.add("out");
+                        setTimeout(() => boot.remove(), 500);
+                        setTimeout(() => this.start(), 80);
+                        return;
+                    }
                     // Если новому игроку нужно интро — монтируем его сразу под #boot, чтобы при 100% не мигало меню
                     try { await this.hub?.startBootIntro?.(); } catch {}
                     boot.classList.add("out");
@@ -2084,8 +2203,8 @@ class Game {
         }
         const sick = this.heroCfg?.sick; // больной герой (Денчик) — ковыляет весь забег с одной скоростью, без разгона
         this.speed = sick ? sick.speed : Math.min(BALANCE.speedMax, BALANCE.speedStart + this.runTime * BALANCE.speedRamp);
-        // раз за забег; после апелляции забег идёт дальше без повторного ареста — так главу за Денчика можно пройти
-        if (sick && !this.sickDone && this.runTime >= sick.catchAt && this.state === "playing" && !this.bossFight && !this.storyOn && !this.flight) this.sickCatchStart(sick);
+        // раз за забег; не срабатывает во время сюжетной погони или 3D-сканера (иначе за Денчика забег непроходим)
+        if (sick && !this.sickDone && this.runTime >= sick.catchAt && this.state === "playing" && !this.bossFight && !this.storyOn && !this.flight && !this.chaseMission?.active && !this.scannerMission?.active) this.sickCatchStart(sick);
         if (this.slowLeft > 0) { // споткнулся — улица почти встаёт и плавно разгоняется: иначе герой будто скользит
             this.slowLeft = Math.max(0, this.slowLeft - dt);
             const k = 1 - this.slowLeft / BALANCE.stumbleSlow;
@@ -2109,7 +2228,9 @@ class Game {
         const windSlow = this.wind?.state === "inhale" ? 0.08 : this.wind?.state === "gust" ? 0.1 : 1; // почти стоим: Ислам остаётся в кадре крупно
         const ventSlow = this.vent?.state === "blow" ? VENT.slow : 1; // в ветре вентилятора — тяжелее бежать
         // у стены больной герой не замедляется: он и так идёт со скоростью «у таблички» (×0,08 — почти стоял бы на месте)
-        const slowTo = slow && !sick ? 0.08 : Math.min(windSlow, ventSlow);
+        const chaseSlow = this.chaseMission?.active ? this.chaseMission.speedScale : 1;
+        const scanSlow = this.scannerMission?.active ? this.scannerMission.speedScale : 1;
+        const slowTo = slow && !sick ? 0.08 : Math.min(windSlow, ventSlow, chaseSlow, scanSlow);
         this.slowK = (this.slowK ?? 1) + (slowTo - (this.slowK ?? 1)) * Math.min(1, dt * (slowTo < 1 ? 5 : 3));
         this.speed *= this.slowK;
         if (this.slowmo !== slow) { this.slowmo = slow; document.body.classList.toggle("slowmo", slow); }
@@ -2155,14 +2276,25 @@ class Game {
             const gap = Math.max((gapStart - (gapStart - gapMin) * difficulty) * (this.location === "vietnam" ? VIETNAM.rowGap : 1), BALANCE.rowTimeMin * this.speed);
             this.nextRowZ -= gap * (0.85 + Math.random() * 0.4);
         }
+        const inChaseMission = !!this.chaseMission?.active;
+        const inScannerMission = !!this.scannerMission?.active;
+        const inGuidedRun = inChaseMission || inScannerMission;
         // в полёте стены не ставим (их бы пролетели, не ответив) — поставим сразу после приземления
-        if (this.flight) this.nextWallAt = Math.max(this.nextWallAt, this.distance - SPAWN_Z); // срок не «протухает» — после посадки стена встанет вдали, а не за спиной
+        if (this.flight || inGuidedRun) this.nextWallAt = Math.max(this.nextWallAt, this.distance - SPAWN_Z); // срок не «протухает» — после посадки стена встанет вдали, а не за спиной
         else if (!quiet && this.distance - SPAWN_Z >= this.nextWallAt) this.questions ? this.spawnWall() : this.spawnArch();
-        if (!quiet && this.distance - SPAWN_Z >= this.nextWindAt) this.spawnWind();
-        if (!quiet && this.distance - SPAWN_Z >= this.nextVentAt) this.spawnVent();
+        if (!quiet && !inGuidedRun && this.distance - SPAWN_Z >= this.nextWindAt) this.spawnWind();
+        if (!quiet && !inGuidedRun && this.distance - SPAWN_Z >= this.nextVentAt) this.spawnVent();
         this.watchStory();
         if (this.state !== "playing") return;
-        this.watchFreeBoss();
+        if (inChaseMission) {
+            this.chaseMission.update(dt, move);
+            if (this.state !== "playing") return;
+        }
+        if (inScannerMission) {
+            this.scannerMission.update(dt, move);
+            if (this.state !== "playing") return;
+        }
+        if (!inGuidedRun) this.watchFreeBoss();
         this.world.update(dt, move, this.t);
         this.windMotion();
         this.cards.update(dt, move);
@@ -2441,7 +2573,7 @@ class Game {
         const d = Math.max(0, -v.z - CURVE.near) ** 2;
         v.y -= curveUniform.value * d; v.x += curveSide.value * d;
         v.applyMatrix4(this.camera.projectionMatrix);
-        const cv = this.renderer.domElement.getBoundingClientRect();
+        const cv = this.canvasRect || this.renderer.domElement.getBoundingClientRect();
         const x0 = cv.left + (v.x + 1) / 2 * cv.width, y0 = cv.top + (1 - v.y) / 2 * cv.height;
         if (!this.hudCoin) { // где иконка USDT в счётчике — один раз (сбрасывается в onResize)
             const r = chip.querySelector("svg").getBoundingClientRect();
@@ -2832,7 +2964,10 @@ class Game {
     endBossFight(silent = false) {
         const f = this.bossFight;
         if (f) {
-            if (f.model) { this.scene.remove(f.model); }
+            if (f.model) {
+                this.scene.remove(f.model);
+                disposeObject3D(f.model, { keepShared: true });
+            }
             for (const w of f.warns) w.el.remove();
         }
         this.bossFight = null;
@@ -2952,9 +3087,8 @@ class Game {
             await this.profile.ready;
             let result;
             do {
-                result = await deliverBossRewards(this.profile, prize, STORIES, receipt => {
-                    if (receipt.meta) this.storyReward(receipt);
-                    else this.hub.render();
+                result = await deliverBossRewards(this.profile, prize, STORIES, () => {
+                    this.hub.render();
                     this.updateChapterReward?.();
                 });
             } while (result?.ok && needsBossSync(this.profile.data));
@@ -2971,8 +3105,6 @@ class Game {
             return result;
         }).finally(() => {
             this.bossDelivery = null;
-            const retry = $("chapter-reward-btn");
-            if (retry) retry.disabled = false;
         });
         return this.bossDelivery;
     }
@@ -3003,8 +3135,8 @@ class Game {
     get story() {
         if (this.freeBoss) return this.freeBoss; // бой свободного забега идёт по рельсам сюжетного, но прогресс сюжета не трогает
         if (!this.questions) return null; // свободный забег — без глав, боссов и драк: только результат на рейтинг
-        const s = STORIES[this.profile.data.story || 0];
-        return s && this.profile.chapter().index >= (s.chapter || 1) - 1 ? s : null;
+        // Незаконченные прохождения старой версии продолжаются с эфира.
+        return STORIES[0];
     }
 
     // Карточки в настройках открывают отдельный просмотр без участия игрового профиля.
@@ -3043,6 +3175,7 @@ class Game {
 
     // Следующий босс, пока его глава не открыта: кто, в какой главе и сколько ещё заработать (USDT за все забеги, не очки)
     nextBoss() {
+        if (this.storyDone) return null;
         const s = STORIES[this.profile.data.story || 0];
         if (!s || this.story) return null;
         const need = Math.max(0, CHAPTERS[(s.chapter || 1) - 2]?.goal - this.profile.data.earned) || 0;
@@ -3054,7 +3187,7 @@ class Game {
     get grudge() { return !!this.profile.data.mizBeaten; }
 
     // глава 1 до боя: Мизулина бежит следом
-    storyChasing() { const s = this.story; return !!(s?.chase && this.questions && !this.storyOn && this.state === "playing" && !this.profile.data.mizBeaten && this.runTime >= (this.chaseLate || 0)); }
+    storyChasing() { const s = this.story; return !!(s?.chase && this.questions && !this.storyOn && !this.chaseMission?.active && this.state === "playing" && !this.profile.data.mizBeaten && this.runTime >= (this.chaseLate || 0)); }
 
     storyList(s = this.story) { return [...s.questions, ...(s.practice ? [s.practice] : [])]; }
 
@@ -3201,7 +3334,7 @@ class Game {
 
     watchStory() {
         const s = this.story;
-        if (!s || this.storyOn || this.state !== "playing" || this.flight) return;
+        if (!s || this.storyOn || this.chaseMission?.active || this.scannerMission?.active || this.state !== "playing" || this.flight) return;
         if (this.pendingInput && this.distance >= this.pendingInput.at - 12) return this.openInput(this.pendingInput.q);
         const ready = this.questions ? this.storyQ >= this.storyList(s).length && !this.walls.length && !this.pendingInput : this.distance >= (s.noqDistance || 450);
         if (ready) this.enterStoryRoute(s);
@@ -3229,10 +3362,11 @@ class Game {
     }
 
     enterStoryRoute(s) {
-        if (!s?.chapter || this.state === "storyroute" || this.profile.data.story !== s.chapter - 1) return;
+        if (!s?.chapter || this.state === "storyroute" || this.storyDone || s.id !== this.story?.id) return;
         const arriving = this.state === "playing";
         if (!arriving && s.chapter === 2) this.cordonReview = { text: s.questions.at(-1).explain };
         this.storyOn = true;
+        this.chaseMission?.stop(true);
         this.state = "storyroute";
         this.profile.data.storyBoss = s.id;
         if (arriving) {
@@ -3247,9 +3381,19 @@ class Game {
         for (const id of ["gorilla", "toast", "mode", "daily", "wall-q"]) $(id).hidden = true;
         document.body.classList.remove("slowmo", "hurt");
         this.audio.music("menu");
-        tg.guardClose(false);
+        tg.guardClose(true);
         this.disposeStoryRoute = showStoryRoute(this, s.id, result => {
-            if (!this.menuFade && this.state === "storyroute" && this.profile.data.storyBoss === s.id) this.completeStoryRoute(s, result);
+            if (!this.menuFade && this.state === "storyroute" && this.profile.data.storyBoss === s.id) {
+                this.completeStoryRoute(s, result);
+            } else if (!this.menuFade) {
+                if (result?.openScanner) {
+                    this.closeStoryRoute();
+                    this.startScannerPreview();
+                } else {
+                    this.toMenuNow();
+                    if (result?.openLead) openPmbAnketa(this, { extra: "После прямого эфира на станции «Биржа»" });
+                }
+            }
         });
     }
 
@@ -3283,30 +3427,144 @@ class Game {
         preloadModel(opp.model);
         this.state = "paused";
         tg.haptic("heavy");
-        this.freeBossModal(opp, `${opp.name} вызывает на бой`, "Бой за NSS",
-            `Босс сильнее обычного. Победа — ${META.freeBoss.win} NSS (до ${META.freeBoss.perDay} наград в день). После боя забег закончится, собранное золото останется.`,
-            "В бой", () => { this.freeBoss = { name: "Свободный забег", fear: "Бой за NSS", opponent: id, free: true }; this.startStoryFight(); },
-            "Бежать дальше", () => { this.state = "playing"; this.fx.safe = Math.max(this.fx.safe, 1.5); this.clock.getDelta(); });
+        this.openFreeBossChallenge(id, opp);
     }
 
-    freeBossModal(opp, title, label, text, yes, onYes, no, onNo) {
-        $("fb-ph").style.backgroundImage = `url(${opp.portrait})`;
+    openFreeBossChallenge(id, opp) {
+        const name = this.bossDisplayName(opp);
+        this.freeBossModal(opp, `${name} вызывает на бой`, "Бой за NSS",
+            `Босс сильнее обычного. Победа — ${META.freeBoss.win} NSS (до ${META.freeBoss.perDay} наград в день). После боя забег закончится, собранное золото останется.`,
+            "В бой", () => { this.freeBoss = { name: "Свободный забег", fear: "Бой за NSS", opponent: id, free: true }; this.startStoryFight(); },
+            "Бежать дальше", () => { this.state = "playing"; this.fx.safe = Math.max(this.fx.safe, 1.5); this.clock.getDelta(); },
+            { mode: "challenge", armMs: 360 });
+    }
+
+    bossDisplayName(opp) {
+        if (opp?.she && opp.name === "Инфоцыганка") return "Наташа Инфокоуч";
+        return opp?.name || "Соперник";
+    }
+
+    bossAvatarArt(opp) {
+        if (opp?.she && opp.name === "Инфоцыганка") {
+            return { src: "img/station/natasha_smug.jpg", pos: "center 24%" };
+        }
+        return { src: opp?.portrait || "", pos: "center 18%" };
+    }
+
+    previewFreeBoss(kind) {
+        const map = { cop: "free_cop", mizulina: "free_mizulina", natasha: "free_mizulina", gorilla: "free_gorilla" };
+        if (kind === "win" || kind === "lose") {
+            const opp = FIGHTERS.free_cop;
+            const win = kind === "win";
+            const name = this.bossDisplayName(opp);
+            return this.freeBossModal(opp, win ? `${name} повержен` : `${name} победил`,
+                win ? "Победа" : "Поражение",
+                win ? `+${META.freeBoss.win} NSS за победу. Собранное золото осталось у тебя.` : `«${opp.lines.lose}» Собранное золото осталось у тебя.`,
+                "Новый забег", () => this.start(), "В меню", () => {},
+                { mode: win ? "win" : "lose" });
+        }
+        const id = map[kind] || "free_cop";
+        const opp = FIGHTERS[id] || FIGHTERS.free_cop;
+        this.openFreeBossChallenge(id, opp);
+    }
+
+    freeBossModal(opp, title, label, text, yes, onYes, no, onNo, opts = {}) {
+        const modal = $("free-boss");
+        const sheet = $("fb-sheet");
+        const mode = opts.mode || (label === "Победа" ? "win" : label === "Поражение" ? "lose" : "challenge");
+        modal.dataset.mode = mode;
+
+        const art = this.bossAvatarArt(opp);
+        const ph = $("fb-ph");
+        ph.style.backgroundImage = `url(${art.src})`;
+        ph.style.backgroundPosition = art.pos;
         $("fb-label").textContent = label;
         $("fb-title").textContent = title;
-        const message = document.createTextNode(text);
+
+        const message = document.createTextNode(text || "");
         $("fb-text").replaceChildren(message);
-        const close = (fn) => () => { $("free-boss").hidden = true; fn(); };
-        $("btn-fb-yes").textContent = yes;
-        $("btn-fb-no").textContent = no;
-        $("btn-fb-yes").onclick = close(onYes);
-        $("btn-fb-no").onclick = close(onNo);
-        $("free-boss").hidden = false;
+
+        const yesBtn = $("btn-fb-yes");
+        const noBtn = $("btn-fb-no");
+        yesBtn.textContent = yes;
+        noBtn.textContent = no;
+
+        this._fbCleanup?.();
+        let closed = false;
+        let armed = !opts.armMs;
+        sheet.classList.toggle("is-arming", !armed);
+        sheet.style.transform = "";
+        sheet.style.transition = "";
+        const armTimer = opts.armMs ? setTimeout(() => { armed = true; sheet.classList.remove("is-arming"); }, opts.armMs) : 0;
+
+        const dismiss = (fn, bypassGuard = false) => {
+            if (closed || (!armed && !bypassGuard)) return;
+            closed = true;
+            this._fbCleanup?.();
+            modal.hidden = true;
+            fn?.();
+        };
+
+        const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); dismiss(onNo, true); } };
+        const onBackdrop = (e) => { if (e.target === modal) dismiss(onNo); };
+
+        // Свайп вниз на мобилке быстро возвращает в забег
+        let dragY0 = null, dragDy = 0;
+        const onDown = (e) => {
+            if (e.target.closest("button")) return;
+            dragY0 = e.clientY; dragDy = 0;
+            sheet.style.transition = "none";
+        };
+        const onMove = (e) => {
+            if (dragY0 === null) return;
+            dragDy = Math.max(0, e.clientY - dragY0);
+            if (dragDy > 4) sheet.style.transform = `translateY(${dragDy}px)`;
+        };
+        const onUp = () => {
+            if (dragY0 === null) return;
+            dragY0 = null;
+            if (dragDy > 56) {
+                sheet.style.transition = "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)";
+                sheet.style.transform = "translateY(110%)";
+                setTimeout(() => dismiss(onNo, true), 160);
+            } else {
+                sheet.style.transition = "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)";
+                sheet.style.transform = "";
+            }
+            dragDy = 0;
+        };
+
+        yesBtn.onclick = () => dismiss(onYes);
+        noBtn.onclick = () => dismiss(onNo);
+        modal.addEventListener("click", onBackdrop);
+        window.addEventListener("keydown", onKey);
+        sheet.addEventListener("pointerdown", onDown);
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+
+        this._fbCleanup = () => {
+            clearTimeout(armTimer);
+            sheet.classList.remove("is-arming");
+            sheet.style.transform = "";
+            sheet.style.transition = "";
+            modal.removeEventListener("click", onBackdrop);
+            window.removeEventListener("keydown", onKey);
+            sheet.removeEventListener("pointerdown", onDown);
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
+            this._fbCleanup = null;
+        };
+
+        modal.hidden = false;
         return message;
     }
 
     // Итог боя свободного забега: забег окончен, глава и награды сюжета не меняются
     endFreeBoss(win, s) {
         const opp = FIGHTERS[s.opponent], runId = this.cardRunId || (this.localRunId ||= Date.now().toString(36));
+        const name = this.bossDisplayName(opp);
         tg.haptic(win ? "success" : "error");
         if (win) this.audio.play("boost");
         this.state = "menu";
@@ -3314,8 +3572,9 @@ class Game {
         this.resetRun();
         this.renderMenu();
         this.show("menu");
-        const show = (text) => this.freeBossModal(opp, win ? `${opp.name} ${opp.she ? "повержена" : "повержен"}!` : `${opp.name} ${opp.she ? "победила" : "победил"}`,
-            win ? "Победа" : "Поражение", text, "Новый забег", () => this.start(), "В меню", () => {});
+        const show = (text) => this.freeBossModal(opp, win ? `${name} ${opp.she ? "повержена" : "повержен"}` : `${name} ${opp.she ? "победила" : "победил"}`,
+            win ? "Победа" : "Поражение", text, "Новый забег", () => this.start(), "В меню", () => {},
+            { mode: win ? "win" : "lose" });
         if (!win) return show(`«${opp.lines.lose}» Собранное золото осталось у тебя.`);
         const message = show("Победа засчитана. Проверяем награду за бой…");
         metaApi.bossWin(runId).then((r) => {
@@ -3467,31 +3726,66 @@ class Game {
         const d = this.profile.data;
         const branch = STORY_ROUTES[s.id]?.routes.find(option => option.id === result?.route);
         const choice = branch?.choices.find(option => option.id === result?.outcome);
-        if (!choice?.success || this.state !== "storyroute" || d.story !== s.chapter - 1) return;
-        this.closeStoryRoute();
+        if (!choice?.success || this.state !== "storyroute" || d.exam || (s.id !== 1 && d.story !== s.chapter - 1)) {
+            if (this.state === "storyroute") {
+                if (result?.openScanner) {
+                    this.closeStoryRoute();
+                    this.startScannerPreview();
+                } else {
+                    this.toMenuNow();
+                    if (result?.openLead) openPmbAnketa(this, { extra: "После прямого эфира на станции «Биржа»" });
+                }
+            }
+            return;
+        }
+        if (!result.inAir) this.closeStoryRoute();
         (d.storyRoutes ||= {})[s.id] = { route: branch.id, outcome: choice.id };
         delete d.storyRouteDraft;
         d.storyBoss = null;
-        d.story = s.chapter;
-        if (s.final) d.exam = true;
+        const singleStageTandem = s.id === 1 && branch.id === "station";
+        d.story = Math.max(d.story || 0, s.chapter);
+        if (s.final || singleStageTandem) d.exam = true;
         const paid = (d.bossPaid ||= {})[s.id]; // награда за босса — только за первую победу
         if (prize.online) {
-            Object.assign(bossEntry(this.profile, s.id), { started: true, won: true });
-            if (s.final && !d.place && d.placeClaim !== "soldOut") d.placeClaim = "waitingRewards";
+            const entry = bossEntry(this.profile, s.id);
+            Object.assign(entry, { started: true, won: true });
+            if (singleStageTandem) entry.air = true;
+            if ((s.final || singleStageTandem) && !d.place && d.placeClaim !== "soldOut") d.placeClaim = "waitingRewards";
         } else if (!paid) {
             this.profile.creditBoss(s.id, s.reward.usdt);
-            if (s.final) this.storyReward(metaApi.localStory());
         }
         if (s.badge) (d.badges ||= {})[s.badge] = 1;
-        if (s.after && !d.quiz?.[s.after.id]) d.afterPending = s.id;
-        if (s.chase) d.mizBeaten = true;
+        if (s.after && !singleStageTandem && !d.quiz?.[s.after.id]) d.afterPending = s.id;
+        if (s.chase || singleStageTandem) d.mizBeaten = true;
         if (CHAPTERS[this.profile.chapter().index]?.boss === s.opponent) this.profile.beatBoss();
         this.profile.save();
         const bossReward = this.syncBossRewards();
         tg.haptic("success");
         this.audio.play("boost");
+        if (singleStageTandem) {
+            this.checkPrizePlace(bossReward);
+            if (result.inAir) {
+                this.renderPrizePlace();
+                return;
+            }
+        }
         this.audio.music("menu");
         this.resetRun();
+        if (singleStageTandem) {
+            if (result?.openScanner) {
+                this.startScannerPreview();
+                return;
+            }
+            this.state = "menu";
+            this.renderMenu();
+            this.show("menu");
+            if (result?.openLead) {
+                openPmbAnketa(this, { extra: "После прямого эфира на станции «Биржа»" });
+            } else {
+                this.hub?.toast?.("Вводный сюжет пройден — открыты свободные забеги и бусты");
+            }
+            return;
+        }
         if (s.id === 1) await this.playArrival();
         this.state = "menu";
         this.renderMenu();
@@ -3528,14 +3822,6 @@ class Game {
         this.walls.push(wall);
         this.world.noCars = true;
         this.nextRowZ = Math.min(this.nextRowZ, z - 36);
-    }
-
-    // сюжет пройден: NSS начисляет сервер, один раз
-    storyReward(r) {
-        if (!r?.meta) return;
-        this.hub.meta = r.meta;
-        if (r.nss) this.hub.toast(`Сюжет пройден: +${r.nss} NSS`);
-        this.hub.render();
     }
 
     checkPrizePlace(victoryRecorded) {
@@ -3589,12 +3875,18 @@ class Game {
         if (confirmed) text = `Твоё место в первой сотне — №${place}.`;
         else if (soldOut) text = "Все призовые места заняты.";
         else if (!prize.online) text = "Проверка места в первой сотне доступна в Telegram.";
-        else if (needsBossSync(this.profile.data)) text = "Ждём подтверждения наград за главы. Затем проверим призовое место.";
+        else if (!navigator.onLine) text = "Эфир пройден. Проверим место, когда вернётся связь.";
+        else if (needsBossSync(this.profile.data)) text = "Подтверждаем победу и проверяем место…";
         else if (this.placeRequest) text = "Проверяем твоё место в первой сотне…";
-        else if (placeClaim === "unverified") text = "Сервер пока не подтвердил все три главы.";
+        else if (placeClaim === "unverified") text = "Сервер ещё не подтвердил финал эфира.";
         else if (placeClaim === "retry") text = "Сейчас не удалось проверить место.";
         else text = "Узнай, вошёл ли ты в первую сотню.";
 
+        const frame = $("chapter-activity");
+        if (frame && this.storyDone) {
+            frame.contentWindow?.postMessage({ type: "station-prize", text, confirmed, leadPaid: !!this.hub.meta?.leadPaid }, location.origin);
+        }
+        if (this.storyDone) $("tile-chap-sub").textContent = confirmed ? `Место №${place} в первой сотне` : "Эфир завершён";
         if (!$("final").hidden) {
             $("fn-ph").querySelector("b").hidden = !confirmed;
             const retryHint = placeClaim === "retry" || placeClaim === "unverified";
@@ -3612,11 +3904,11 @@ class Game {
 
     async showFinal(victoryRecorded) {
         $("fn-ph").style.backgroundImage = `url(${FIGHTERS.pavel.portrait})`;
-        $("fn-title").textContent = "Три главы пройдены";
+        $("fn-title").textContent = "Эфир с Павлом завершён";
         $("btn-fn").textContent = "Записаться на созвон";
         $("btn-fn").onclick = () => {
             const place = this.profile.data.place;
-            this.hub.razbor(`Прошёл три главы «Покорителя Московской Биржи»${place ? `, место №${place}` : ""}.`);
+            this.hub.razbor(`Завершил эфир с Павлом${place ? `, место №${place}` : ""}.`);
         };
         // сюжет пройден навсегда: дальше в меню только забег на рекорд
         $("btn-fn-menu").onclick = () => { $("final").hidden = true; this.renderMenu(); };
@@ -3625,10 +3917,18 @@ class Game {
         return this.checkPrizePlace(victoryRecorded);
     }
 
-    // Анкета Гориллы: вопросы по одному, ответы — в profile.data.anketa (уходят менеджеру в сообщении)
+    // Анкета предзаписи 1-в-1 как на pmb-anketa.ru (для основной анкеты GORILLA.anketa);
+    // для прочих коротких опросов остаётся компактная карточка #anketa
     showAnketa(list, then, title = "Анкета", skipLabel = "Вернуться к заданиям") {
         const d = this.profile.data, box = $("ak-a");
         const main = list === GORILLA.anketa;
+        if (main) {
+            openPmbAnketa(this, {
+                extra: title && title !== "Анкета" ? title : "",
+                onDone: () => then?.(),
+            });
+            return;
+        }
         const skip = $("btn-ak-skip");
         let nextQuestion;
         const close = completed => {
@@ -4875,6 +5175,8 @@ class Game {
                 tg.haptic("warning");
                 continue;
             }
+            if (this.chaseMission?.active) { this.chaseMission.onStumble(o); break; }
+            if (this.scannerMission?.active) { this.scannerMission.onStumble(o); break; }
             // в торец фуры — как в поезд: сразу конец забега (запасная жизнь спасает); в борт — обычный удар сбоку
             if (d.type === "truck" && !this.sideHit(o)) { if (this.spareLife(o)) continue; this.kick(0.6, 12); return this.gameOver("truck"); }
             // как в сабвее: второй удар, пока ДПС на хвосте, — поймали; первый — споткнулся

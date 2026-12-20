@@ -1,10 +1,13 @@
-// Интро при первом запуске игры: заставка с названием → экран блокировки с уведомлением → переписка.
-// Наташа Инфокоуч (SCAM) зовёт угадывать направление и показывает обрезанный скрин, Павел Инаков объясняет связку,
-// Горилла зовёт на станцию «Биржа». В списке также живые каналы экосистемы «НЕ СУЩИЙ».
+// Интро при первом запуске игры: сразу после 100% загрузки (#boot) открывается экран блокировки телефона → переписка.
+// Наташа Инфокоуч (SCAM) зовёт угадывать направление (100% проигрыш) и показывает обрезанный скрин,
+// Павел Инаков скидывает реальный чек +57 000 ₽ чистыми и объясняет связку на пальцах.
+// В списке также фоновые каналы экосистемы «НЕ СУЩИЙ» (не кликабельны, просто висят в списке чатов).
 // Итог промиса: "run" — игрок нажал «Начать забег», "skip" — пропустил.
 
+import { tg } from "./tg.js";
+
 const SKYLINE = "img/intro/skyline.jpg";
-const INTRO_VIDEO = null;
+const PAVEL_PROOF = "img/intro/pavel_gold_57k.jpg";
 
 const PEOPLE = {
     natasha: { name: "Наташа Инфокоуч", ava: "img/heroes/mizulina.webp", status: "Telegram: много жалоб на мошенничество", scam: true, folder: "birzha" },
@@ -21,18 +24,7 @@ const PEOPLE = {
         initUnread: 3,
         initTime: "22:57",
         initPreview: "Хотите на курсе расскажем, как проводить сделки в арбитраже с телефона? Например оставляете комп…",
-        posts: [
-            {
-                text: "Свежий разбор по золоту MOEX / Forex: почему спред сам по себе не гарантирует прибыль, если не учитывать свопы и комиссию площадки",
-                time: "21:18",
-                views: "6,4K",
-            },
-            {
-                text: "Хотите на курсе расскажем, как проводить сделки в арбитраже с телефона? Например оставляете компьютер дома со сканером, а вход подтверждаете в два нажатия",
-                time: "22:57",
-                views: "4,9K",
-            },
-        ],
+        posts: [],
     },
     ch_store: {
         name: "НЕ СУЩИЙ STORE",
@@ -44,19 +36,8 @@ const PEOPLE = {
         badgeTone: "blue",
         initUnread: 20,
         initTime: "21:40",
-        initPreview: "Админ, привет. Можно анонимно. Ситуация такая: Короче, позвала меня одна девка к себе домой чай…",
-        posts: [
-            {
-                text: "Новая партия худи и кепок уже на складе в Москве. Отправки по РФ стартуют завтра утром",
-                time: "19:05",
-                views: "8,1K",
-            },
-            {
-                text: "Админ, привет. Можно анонимно. Ситуация такая: позвала меня одна девка к себе домой чай попить, а у неё на стене висит наш дроп из прошлого сезона",
-                time: "21:40",
-                views: "5,3K",
-            },
-        ],
+        initPreview: "Админ, привет. Можно анонимно. Ситуация такая: позвала меня одна девка к себе домой чай…",
+        posts: [],
     },
     ch_svet: {
         name: "НЕ СУЩИЙ СВЕТ",
@@ -69,13 +50,7 @@ const PEOPLE = {
         initUnread: 0,
         initTime: "16:43",
         initPreview: "Держите очень полезный гайд, как не сойтись с бывшей. Метод рабочий, проверял на себе.",
-        posts: [
-            {
-                text: "Держите очень полезный гайд, как не сойтись с бывшей. Метод рабочий, проверял на себе. Главное — не открывать её сообщения после полуночи",
-                time: "16:43",
-                views: "28,4K",
-            },
-        ],
+        posts: [],
     },
     ch_lvlup: {
         name: "НЕ СУЩИЙ СВЕТ: LVL UP",
@@ -87,14 +62,8 @@ const PEOPLE = {
         badgeTone: "blue",
         initUnread: 6,
         initTime: "0:24",
-        initPreview: "Всё будет только хуже. 97% людей пострадают в 2027. Прогнозы, сказанные ещё год назад, сбылись с б…",
-        posts: [
-            {
-                text: "Всё будет только хуже. 97% людей пострадают в 2027. Прогнозы, сказанные ещё год назад, сбылись с болью — разбираем, какие навыки реально дают опору",
-                time: "0:24",
-                views: "14,2K",
-            },
-        ],
+        initPreview: "Разобрали 3 ошибки новичков на старте — почему 90% сливают в первую неделю",
+        posts: [],
     },
 };
 
@@ -159,34 +128,6 @@ export function showIntro({ onBeat } = {}) {
         };
 
         const root = html(`<div id="pmb-intro" role="dialog" aria-modal="true" aria-label="Интро">
-            <section class="pi-scene pi-title pi-on" data-s="title">
-                <div class="pi-media">
-                    <img src="${SKYLINE}" alt="">
-                    <video muted playsinline preload="auto"></video>
-                </div>
-                <div class="pi-shade"></div>
-                <div class="pi-bar-top" aria-hidden="true"></div>
-                <div class="pi-bar-bot" aria-hidden="true"></div>
-                <div class="pi-col">
-                    <div class="pi-title-top">
-                        <span class="pi-title-place">Москва, 23:47</span>
-                        <button class="pi-skip" type="button">Пропустить интро</button>
-                    </div>
-                    <div class="pi-copy">
-                        <span class="pi-line pi-l1"><span class="pi-kicker">Входящие сообщения</span></span>
-                        <h1>
-                            <span class="pi-line pi-l2"><span>Покоритель</span></span>
-                            <span class="pi-line pi-l3"><span>Московской биржи</span></span>
-                        </h1>
-                        <span class="pi-line pi-l4"><span><p>Тебе пишут. Не все, кто пишет про биржу, на твоей стороне</p></span></span>
-                        <div class="pi-title-foot">
-                            <span class="pi-title-tap">Нажми, чтобы продолжить</span>
-                            <span class="pi-title-bar"><i></i></span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
             <section class="pi-scene pi-lock" data-s="lock">
                 <div class="pi-lock-bg" style="background-image:url(${SKYLINE})"></div>
                 <div class="pi-lock-vignette"></div>
@@ -200,11 +141,14 @@ export function showIntro({ onBeat } = {}) {
                     </div>
                     <div class="pi-time"><span>${dateLabel()}</span><b>23:47</b></div>
                     <div class="pi-notes" data-k="notes"></div>
-                    <button class="pi-swipe" type="button" data-k="swipe">
-                        <span class="pi-swipe-chev">${icon("chevUp", "pi-lg")}</span>
-                        <span>Смахни вверх, чтобы открыть</span>
-                        <i></i>
-                    </button>
+                    <div class="pi-lock-foot" data-k="swipe">
+                        <button class="pi-swipe" type="button" data-k="swipebtn">
+                            <span class="pi-swipe-chev">${icon("chevUp", "pi-lg")}</span>
+                            <span>Открыть сообщения</span>
+                            <i></i>
+                        </button>
+                        <button class="pi-lock-skip pi-skip" type="button">Пропустить интро</button>
+                    </div>
                 </div>
             </section>
 
@@ -215,11 +159,10 @@ export function showIntro({ onBeat } = {}) {
                         <div class="pi-list-chrome">
                             ${statusBar("23:47")}
                             <div class="pi-list-head">
-                                <span class="pi-list-sub">Изм.</span>
+                                <button class="pi-list-sub pi-skip" type="button">Пропустить</button>
                                 <b>Чаты</b>
                                 <span class="pi-list-cnt" data-k="listcnt"></span>
                             </div>
-                            <div class="pi-search">${icon("search")} Поиск</div>
                             <div class="pi-folders" data-k="folders">
                                 <button class="pi-folder pi-on" type="button" data-tab="all">Все чаты <span class="pi-folder-n" data-k="allcnt"></span></button>
                                 <button class="pi-folder" type="button" data-tab="birzha">Биржа</button>
@@ -227,11 +170,6 @@ export function showIntro({ onBeat } = {}) {
                             </div>
                         </div>
                         <div class="pi-dialogs" data-k="dialogs"></div>
-                        <div class="pi-tabbar" aria-hidden="true">
-                            <div class="pi-tab">${icon("users")}<span>Контакты</span></div>
-                            <div class="pi-tab pi-on">${icon("chats")}<span>Чаты</span></div>
-                            <div class="pi-tab">${icon("settings")}<span>Настройки</span></div>
-                        </div>
                     </div>
 
                     <div class="pi-view pi-room">
@@ -257,32 +195,17 @@ export function showIntro({ onBeat } = {}) {
         </div>`);
         document.body.append(root);
         const k = (n) => root.querySelector(`[data-k="${n}"]`);
-        const titleSec = root.querySelector('[data-s="title"]');
         const lockSec = root.querySelector('[data-s="lock"]');
         const chatSec = root.querySelector('[data-s="chat"]');
+        chatSec.inert = true;
 
-        // ---------- 1. Заставка ----------
-        const video = root.querySelector("video");
-        if (INTRO_VIDEO) {
-            video.addEventListener("loadeddata", () => { root.querySelector(".pi-media").classList.add("pi-video"); video.play().catch(() => {}); }, { once: true });
-            video.src = INTRO_VIDEO;
-        }
-        requestAnimationFrame(() => requestAnimationFrame(() => titleSec.classList.add("pi-play")));
-
-        let titleDone = false;
-        const toLock = () => {
-            if (titleDone || !alive) return;
-            titleDone = true;
-            video.pause();
-            lockSec.classList.add("pi-on");
-            titleSec.classList.add("pi-exit");
-            later(() => titleSec.classList.remove("pi-on"), 540);
-            lockScreen();
-        };
-        later(toLock, 5200);
-        titleSec.addEventListener("click", (e) => { if (!e.target.closest(".pi-skip")) toLock(); });
-        root.querySelector(".pi-skip").onclick = (e) => { e.stopPropagation(); finish("skip"); };
-        beat("title");
+        // Сразу после #boot открываем экран блокировки телефона; «Пропустить» работает и на локскрине, и в списке чатов
+        root.querySelectorAll(".pi-skip").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); finish("skip"); }; });
+        const prevBack = tg._onBack || null;
+        tg.backButton(() => {
+            if (current) root.querySelector(".pi-back")?.click();
+            else finish("skip");
+        });
 
         // ---------- 2. Инициализация чатов и каналов ----------
         const C = {};
@@ -315,6 +238,8 @@ export function showIntro({ onBeat } = {}) {
         C.ch_lvlup.t = 1;
 
         const list = root.querySelector(".pi-list"), room = root.querySelector(".pi-room"), host = root.querySelector(".pi-host");
+
+        room.inert = true;
 
         function updateFolderBar() {
             const activeBtn = k("folders").querySelector(`[data-tab="${activeFolder}"]`);
@@ -349,20 +274,21 @@ export function showIntro({ onBeat } = {}) {
 
             const p = PEOPLE.natasha;
             const note = (text, delay) => later(() => {
-                const slot = html(`<div class="pi-note-slot"><div><div class="pi-note">
+                const slot = html(`<div class="pi-note-slot"><div><button type="button" class="pi-note">
                     <div class="pi-ava" style="background-image:url(${p.ava})"></div>
                     <div class="pi-t"><div class="pi-note-h">${nameRow(p)}<small>сейчас</small></div><span>${text}</span></div>
-                </div></div></div>`);
+                </button></div></div>`);
+                slot.querySelector("button").onclick = () => unlock(true);
                 k("notes").prepend(slot);
                 requestAnimationFrame(() => requestAnimationFrame(() => slot.classList.add("pi-in")));
             }, delay);
-            note("Привет, видела, ты заинтересовался биржей", 520);
-            note("У меня ученики делают +40% в неделю на золоте", 1600);
-            later(() => k("swipe").classList.add("pi-ready"), 2100);
+            note("Привет, видела, ты заинтересовался биржей", 280);
+            note("У меня ученики делают +40% в неделю на золоте", 820);
+            later(() => k("swipe").classList.add("pi-ready"), 1080);
 
             let y0 = null, dragging = false, opened = false;
             const shackle = k("shackle");
-            const unlock = () => {
+            const unlock = (fromNote = false) => {
                 if (opened || !alive) return;
                 opened = true;
                 lockSec.classList.remove("pi-dragging");
@@ -374,19 +300,26 @@ export function showIntro({ onBeat } = {}) {
                     chatSec.style.transform = "";
                     lockSec.classList.add("pi-unlocked");
                     chatSec.classList.remove("pi-under");
+                    lockSec.inert = true;
+                    chatSec.inert = false;
                     chatSec.classList.add("pi-on");
                     listEntered = true;
                     renderDialogs({ stagger: true });
                     requestAnimationFrame(updateFolderBar);
                     later(() => lockSec.classList.remove("pi-on"), 500);
                     chat();
+                    if (fromNote === true) openChat("natasha");
+                    else k("dialogs").querySelector('[data-c="natasha"]')?.focus({ preventScroll: true });
                 }, 170);
             };
 
             const col = lockSec.querySelector(".pi-col");
             col.addEventListener("pointerdown", (e) => {
-                if (opened) return;
+                if (opened || e.target.closest(".pi-skip")) return;
                 y0 = e.clientY; dragging = true;
+                if (!e.target.closest("button")) {
+                    try { col.setPointerCapture(e.pointerId); } catch {}
+                }
                 lockSec.classList.add("pi-dragging");
             });
             col.addEventListener("pointermove", (e) => {
@@ -414,7 +347,7 @@ export function showIntro({ onBeat } = {}) {
             };
             col.addEventListener("pointerup", endDrag);
             col.addEventListener("pointercancel", endDrag);
-            k("swipe").onclick = unlock;
+            k("swipebtn").onclick = unlock;
         }
 
         // ---------- 3. Переписка ----------
@@ -490,7 +423,9 @@ export function showIntro({ onBeat } = {}) {
             k("rname").innerHTML = nameRow(p);
             updateHeaderStatus(id);
             host.replaceChildren(c.box);
+            list.inert = true; room.inert = false;
             room.classList.add("pi-on"); list.classList.add("pi-away");
+            room.querySelector(".pi-back").focus({ preventScroll: true });
             renderReplies(); scroll();
             if (k("notif").dataset.for === id) hideNotif();
             c.waiters.splice(0).forEach((r) => r());
@@ -499,13 +434,16 @@ export function showIntro({ onBeat } = {}) {
         }
         const onChatChange = new Set();
         root.querySelector(".pi-back").onclick = () => {
+            const lastChat = current;
             current = null;
+            room.inert = true; list.inert = false;
             hideNotif();
             room.classList.remove("pi-on");
             list.classList.remove("pi-away");
             renderReplies();
             renderDialogs();
             requestAnimationFrame(updateFolderBar);
+            k("dialogs").querySelector(`[data-c="${lastChat}"]`)?.focus({ preventScroll: true });
             onChatChange.forEach((fn) => fn(null));
         };
         const scroll = () => { const c = current && C[current]; if (c) requestAnimationFrame(() => { c.box.scrollTop = c.box.scrollHeight; }); };
@@ -575,6 +513,32 @@ export function showIntro({ onBeat } = {}) {
         const me = (id, text) => push(id, textNode("pi-me", text, true), "Вы: " + text, false, {}, true);
         const sys = (id, text) => push(id, textNode("pi-sys", text), text, false, {}, false);
 
+        async function photoSay(id, src, headline, caption, { typing = 750 } = {}) {
+            if (!alive) return;
+            typingWho.add(id);
+            updateHeaderStatus(id);
+            if (current === id) {
+                const t = html(`<div class="pi-typing"><i></i><i></i><i></i></div>`); C[id].box.append(t); scroll();
+                await wait(typing);
+                t.remove();
+            } else {
+                await wait(Math.round(typing * 0.55));
+            }
+            typingWho.delete(id);
+            updateHeaderStatus(id);
+            const n = html(`<div class="pi-msg pi-them pi-photo-msg">
+                <div class="pi-photo-frame"><img src="${src}" alt=""></div>
+                <div class="pi-photo-cap">
+                    <strong class="pi-photo-lead"></strong>
+                    <p></p>
+                    <span class="pi-msg-t">${nowTime()}</span>
+                </div>
+            </div>`);
+            n.querySelector(".pi-photo-lead").textContent = headline;
+            n.querySelector(".pi-photo-cap p").textContent = caption;
+            push(id, n, headline, true, {}, false);
+        }
+
         function setJump(chatId, cfg) {
             C[chatId].jump = cfg;
             if (current === chatId) renderReplies();
@@ -583,7 +547,7 @@ export function showIntro({ onBeat } = {}) {
             for (const c of Object.values(C)) c.jump = null;
             renderReplies();
         }
-        function choose(id, options) {
+        function choose(id, options, { keepPosition = false } = {}) {
             return new Promise((done) => {
                 C[id].pending = {
                     options,
@@ -596,7 +560,10 @@ export function showIntro({ onBeat } = {}) {
                         done(i);
                     },
                 };
-                if (current === id) { renderReplies(); scroll(); }
+                if (current === id) {
+                    renderReplies();
+                    if (!keepPosition) scroll();
+                }
             });
         }
         function renderReplies() {
@@ -626,8 +593,7 @@ export function showIntro({ onBeat } = {}) {
                 box.append(b);
                 return;
             }
-            const statusHint = blocked.has(c.id) ? "Контакт заблокирован" : "Сообщение";
-            box.append(html(`<div class="pi-composer-idle"><span>${statusHint}</span></div>`));
+            if (blocked.has(c.id)) box.append(html('<div class="pi-ch-foot">Контакт заблокирован</div>'));
         }
 
         // ---------- Виджеты ----------
@@ -706,7 +672,7 @@ export function showIntro({ onBeat } = {}) {
                 </div>`);
                 n.querySelectorAll("[data-g]").forEach((b) => b.onclick = () => {
                     n.querySelectorAll("[data-g]").forEach((x) => { x.disabled = true; });
-                    b.classList.add("pi-picked"); b.disabled = false; b.style.pointerEvents = "none";
+                    b.classList.add("pi-picked");
                     const pick = +b.dataset.g;
                     const real = -pick; // всегда против ставки игрока — гарантированный проигрыш у инфокоуча
                     const pts = [
@@ -728,7 +694,7 @@ export function showIntro({ onBeat } = {}) {
                     n.querySelector(".pi-guess").classList.add("pi-going");
 
                     const t0 = performance.now();
-                    const dur = 1220;
+                    const dur = 1150;
                     const drawStep = (now) => {
                         if (!alive) return;
                         const p = Math.min(1, (now - t0) / dur);
@@ -753,15 +719,15 @@ export function showIntro({ onBeat } = {}) {
                             const r = n.querySelector(".pi-g-res");
                             const dirText = real > 0 ? "Золото пошло вверх" : "Золото пошло вниз";
                             r.innerHTML = `<div class="pi-sum">
-                                <div class="pi-sum-l"><strong>${dirText}</strong><small>Прогноз не совпал</small></div>
+                                <div class="pi-sum-l"><strong>${dirText}</strong><small>Не угадал — игра в угадайку</small></div>
                                 <b class="pi-n" data-k="loss">0 ₽</b>
                             </div>
-                            <span class="pi-cap">Это угадайка 50 на 50. Так устроен обычный трейдинг</span>`;
+                            <span class="pi-cap">Это трейдинг 50 на 50, а не арбитраж</span>`;
                             wrap.classList.add("pi-on");
                             const lossEl = r.querySelector('[data-k="loss"]');
-                            tweenNumber(0, -15000, 340, (v) => { lossEl.textContent = fmt(v) + " ₽"; });
+                            tweenNumber(0, -1200, 340, (v) => { lossEl.textContent = fmt(v) + " ₽"; });
                             scroll();
-                            done(false);
+                            done();
                         }
                     };
                     requestAnimationFrame(drawStep);
@@ -770,65 +736,65 @@ export function showIntro({ onBeat } = {}) {
             });
         }
 
-        // Интерактивный калькулятор арбитражной связки MOEX / Forex
+        // Интерактивный пример арбитража на пальцах (понятно полному новичку, без принудительного застревания)
         function legsWidget(id) {
             return new Promise((done) => {
                 const n = html(`<div class="pi-widget pi-calc">
                     <div class="pi-calc-head">
                         <div class="pi-calc-title">
-                            <b>Связка по золоту XAU</b>
-                            <small>Открой обе площадки одновременно</small>
+                            <b>Два ценника на золото</b>
+                            <small>Открой две позиции по 1 г</small>
                         </div>
-                        <span class="pi-pill" data-k="pill">+100 ₽</span>
+                        <span class="pi-pill" data-k="pill">1 г</span>
                     </div>
 
                     <div class="pi-venues">
                         <div class="pi-venue" data-venue="m">
-                            <div class="pi-v-top"><span class="pi-v-tag">MOEX</span><span class="pi-v-hint">дешевле</span></div>
-                            <div class="pi-v-px">10 000 ₽</div>
+                            <div class="pi-v-top"><span class="pi-v-tag">Москва</span><span class="pi-v-hint">дешевле</span></div>
+                            <div class="pi-v-px">8 000 ₽</div>
                             <button class="pi-btn pi-btn-ghost pi-sm" type="button" data-l="m">Купить</button>
                         </div>
                         <div class="pi-venue" data-venue="f">
-                            <div class="pi-v-top"><span class="pi-v-tag">FOREX</span><span class="pi-v-hint">дороже</span></div>
-                            <div class="pi-v-px">10 100 ₽</div>
+                            <div class="pi-v-top"><span class="pi-v-tag">Мир</span><span class="pi-v-hint">дороже</span></div>
+                            <div class="pi-v-px">8 320 ₽</div>
                             <button class="pi-btn pi-btn-ghost pi-sm" type="button" data-l="f">Продать</button>
                         </div>
                     </div>
 
                     <div class="pi-sim-slot" data-k="after"><div class="pi-sim"><div class="pi-sim-inner">
                         <div class="pi-sim-top">
-                            <span class="pi-cap">Цена золота на рынке</span>
-                            <b class="pi-sim-price" data-pnl="p">10 050 ₽</b>
+                            <span class="pi-cap">Обе позиции закрыты по</span>
+                            <b class="pi-sim-price" data-pnl="p">7 400 ₽</b>
                         </div>
 
                         <div class="pi-presets">
-                            <button class="pi-preset" type="button" data-p="9750">9 750 ₽</button>
-                            <button class="pi-preset pi-on" type="button" data-p="10050">10 050 ₽</button>
-                            <button class="pi-preset" type="button" data-p="10250">10 250 ₽</button>
+                            <button class="pi-preset pi-on" type="button" data-p="7400">7 400</button>
+                            <button class="pi-preset" type="button" data-p="8160">8 160</button>
+                            <button class="pi-preset" type="button" data-p="8800">8 800</button>
                         </div>
 
                         <div class="pi-range-wrap">
-                            <input class="pi-range" type="range" min="9700" max="10300" step="10" value="10050" aria-label="Цена золота">
-                            <div class="pi-range-scale"><span>9 700 ₽</span><span>10 000 ₽</span><span>10 300 ₽</span></div>
+                            <input class="pi-range" type="range" min="7400" max="8800" step="20" value="7400" aria-label="Цена золота">
+                            <div class="pi-range-scale"><span>7 400 ₽</span><span>8 100 ₽</span><span>8 800 ₽</span></div>
                         </div>
 
                         <div class="pi-legs-pnl">
                             <div class="pi-leg-row">
-                                <div class="pi-wl"><span>Покупка MOEX</span><b data-pnl="m">+50 ₽</b></div>
+                                <div class="pi-wl"><span>Москва (купил)</span><b data-pnl="m">−600 ₽</b></div>
                                 <div class="pi-leg-bar"><i data-bar="m"></i></div>
                             </div>
                             <div class="pi-leg-row">
-                                <div class="pi-wl"><span>Продажа Forex</span><b data-pnl="f">+50 ₽</b></div>
+                                <div class="pi-wl"><span>Мир (продал)</span><b data-pnl="f">+920 ₽</b></div>
                                 <div class="pi-leg-bar"><i data-bar="f"></i></div>
                             </div>
                         </div>
 
                         <div class="pi-net-box" data-k="netbox">
-                            <span>Итог связки</span>
-                            <b>+100 ₽</b>
+                            <span>Итого до расходов</span>
+                            <b>+320 ₽ с грамма</b>
                         </div>
 
-                        <button class="pi-btn pi-btn-gold pi-sm pi-calc-next" type="button" data-k="next">Понятно, дальше ${icon("arrow")}</button>
+                        <button class="pi-btn pi-btn-gold pi-sm pi-calc-next pi-on" type="button" data-k="next">Понятно, дальше ${icon("arrow")}</button>
                     </div></div></div>
                 </div>`);
 
@@ -836,13 +802,12 @@ export function showIntro({ onBeat } = {}) {
                 const range = n.querySelector(".pi-range");
                 const presets = [...n.querySelectorAll(".pi-preset")];
                 const nextBtn = n.querySelector('[data-k="next"]');
-                let fired = false, touched = false, distinct = new Set(), autoTimer = 0;
-                let curPrice = 10050, stopTween = null;
+                let fired = false, touched = false;
+                let curPrice = 7400, stopTween = null;
 
                 const finishCalc = () => {
                     if (fired) return;
                     fired = true;
-                    clearTimeout(autoTimer);
                     stopTween?.();
                     onChatChange.delete(watchLeave);
                     nextBtn.classList.remove("pi-on");
@@ -852,14 +817,14 @@ export function showIntro({ onBeat } = {}) {
                 onChatChange.add(watchLeave);
 
                 const setBar = (el, val) => {
-                    const pct = Math.min(50, (Math.abs(val) / 400) * 50);
+                    const pct = Math.min(50, (Math.abs(val) / 1000) * 50);
                     el.style.left = val >= 0 ? "50%" : `${50 - pct}%`;
                     el.style.width = `${Math.max(2, pct)}%`;
                     el.style.background = val >= 0 ? "var(--pi-pos)" : "#f06569";
                 };
                 const renderPrice = (p) => {
                     curPrice = p;
-                    const m = p - 10000, f = 10100 - p;
+                    const m = p - 8000, f = 8320 - p;
                     n.querySelector('[data-pnl="p"]').textContent = fmt(p) + " ₽";
                     const mm = n.querySelector('[data-pnl="m"]'), ff = n.querySelector('[data-pnl="f"]');
                     mm.textContent = signed(m) + " ₽"; mm.className = m >= 0 ? "pi-p" : "pi-n";
@@ -870,34 +835,29 @@ export function showIntro({ onBeat } = {}) {
                 const markInteracted = (targetP) => {
                     presets.forEach((b) => b.classList.toggle("pi-on", +b.dataset.p === targetP));
                     touched = true;
-                    distinct.add(targetP);
-                    if (!fired) {
-                        if (!nextBtn.classList.contains("pi-on")) { nextBtn.classList.add("pi-on"); scroll(); }
-                        clearTimeout(autoTimer);
-                        if (distinct.size >= 3) autoTimer = later(finishCalc, 2400);
-                    }
                 };
 
                 n.querySelectorAll("[data-l]").forEach((b) => b.onclick = () => {
                     const leg = b.dataset.l;
                     got.add(leg);
-                    b.classList.add("pi-done"); b.style.pointerEvents = "none";
+                    b.classList.add("pi-done"); b.disabled = true;
                     b.innerHTML = icon("check") + (leg === "m" ? " Куплено" : " Продано");
                     n.querySelector(`.pi-venue[data-venue="${leg}"]`).classList.add(leg === "m" ? "pi-active" : "pi-active-sell");
                     if (got.size === 2) {
                         const pill = n.querySelector('[data-k="pill"]');
-                        pill.textContent = "Открыта";
+                        pill.textContent = "Открыто";
                         pill.classList.add("pi-live");
                         n.querySelector('[data-k="after"]').classList.add("pi-on");
                         renderPrice(+range.value);
-                        later(scroll, 120);
+                        touched = true;
+                        later(scroll, 100);
                     }
                 });
                 presets.forEach((b) => b.onclick = () => {
                     const target = +b.dataset.p;
                     range.value = target;
                     stopTween?.();
-                    stopTween = tweenNumber(curPrice, target, 280, (v) => renderPrice(Math.round(v / 10) * 10));
+                    stopTween = tweenNumber(curPrice, target, 240, (v) => renderPrice(Math.round(v / 20) * 20));
                     markInteracted(target);
                 });
                 range.oninput = () => {
@@ -907,56 +867,65 @@ export function showIntro({ onBeat } = {}) {
                     markInteracted(target);
                 };
                 nextBtn.onclick = finishCalc;
-                push(id, n, "Связка MOEX + Forex", false);
+                push(id, n, "Два ценника на золото", false);
             });
         }
 
         function runButton(id) {
             const n = html(`<div class="pi-widget">
-                <div class="pi-w-head"><b>Станция «Биржа»</b><span>Глава 1</span></div>
+                <div class="pi-w-head"><b>Погоня по Москве</b><span>Найди чек и ключ</span></div>
                 <button class="pi-btn pi-btn-gold" type="button">${icon("play")} Начать забег</button>
             </div>`);
             n.querySelector("button").onclick = () => finish("run");
             push(id, n, "Начать забег", false);
         }
 
-        // ---------- Сценарий переписки ----------
+        // ---------- Сценарий переписки (короткий и чёткий: скам Наташи → реальный чек Павла → в 3D-забег) ----------
         async function chat() {
             beat("chat");
             seedNatasha();
             await waitOpen("natasha");
 
             const s = shot("natasha");
-            await say("natasha", "Золото сейчас пойдёт вверх, я чувствую рынок. Давай со мной, пока не поздно", { typing: 750 });
+            await say("natasha", "Золото сейчас пойдёт вверх, я чувствую рынок. Давай со мной, пока не поздно", { typing: 450 });
             await guessWidget("natasha");
 
             bumpTime();
-            await wait(700);
-            await say("natasha", "Не переживай, я знаю все схемы. Хочешь больше — вход стоит 5 000 ₽, плюс подарком тебе 4% в связочку подкинем", { typing: 850 });
+            await wait(380);
+            await say("natasha", "Не переживай, я знаю все схемы. Хочешь больше — вход стоит 5 000 ₽, плюс подарком тебе 4% в связочку подкинем", { typing: 520 });
 
-            await wait(1200);
+            await wait(600);
             bumpTime();
             await say("pavel", "Стоп, не плати. Переверни её скрин", {
-                typing: 650,
+                typing: 380,
                 sticky: true,
                 cta: "К скрину",
                 onTap: () => s.focus(),
             });
             setJump("pavel", { label: "Вернуться и перевернуть скрин", onClick: () => s.focus() });
-            await wait(250);
+            await wait(180);
             s.enable();
             await s.flipped();
             clearJumps();
             hideNotif();
             beat("flip");
 
-            await wait(1300);
-            await say("natasha", "Это старый скрин, не смотри туда", { typing: 850 });
+            await wait(900);
+            await say("natasha", "Ой, это старый скрин, не смотри туда", { typing: 420 });
 
-            await wait(1100);
+            // Блокируем Наташу сразу здесь — без лишнего пинг-понга между чатами
+            await wait(240);
+            await choose("natasha", [{ label: "Заблокировать Наташу", danger: true, icon: "ban", echo: false }]);
+            blocked.add("natasha");
+            updateHeaderStatus("natasha");
+            renderDialogs();
+            sys("natasha", "Вы заблокировали Наташу Инфокоуч");
+            beat("block");
+
+            await wait(450);
             bumpTime();
-            await say("pavel", "Перевернул? Заходи ко мне, покажу, чем мы отличаемся", {
-                typing: 750,
+            await say("pavel", "Перевернул? Заходи ко мне — покажу, как делаем без угадайки", {
+                typing: 400,
                 sticky: true,
                 cta: "Открыть",
             });
@@ -965,61 +934,37 @@ export function showIntro({ onBeat } = {}) {
             clearJumps();
             hideNotif();
 
-            await say("pavel", "Она показала одну сделку и обрезала вторую. И предлагает угадывать, вверх или вниз. Это трейдинг, 50 на 50", { typing: 800 });
-            await say("pavel", "Мы делаем другое. Одно и то же золото на двух площадках стоит по-разному. Открой связку сам", { typing: 750 });
+            await photoSay(
+                "pavel",
+                PAVEL_PROOF,
+                "+57.000Р ЧИСТЫМИ С АРБИТРАЖА ЗОЛОТА",
+                "В который раз убеждаюсь, что это самая простая ниша, которую можно представить, если у тебя просто есть: наши знания/система+софт+связи",
+                { typing: 480 },
+            );
+            await wait(450);
+            await say("pavel", "Она предлагает угадывать, вверх или вниз — это 50 на 50. У нас другое: одно и то же золото на двух площадках стоит по-разному. Проверь сам", { typing: 450 });
             await legsWidget("pavel");
             beat("legs");
 
-            await wait(450);
-            await say("pavel", "Куда бы ни пошла цена — итог +100 ₽. Это арбитраж: заработок на разнице цен, а не на угадывании", { typing: 800 });
-
-            await wait(1200);
-            bumpTime();
-            await say("natasha", "Ну что, переводишь 5 000 ₽? Подарочные 4% в связочку сгорят через 10 минут", {
-                typing: 750,
-                sticky: true,
-                cta: "Открыть",
-            });
-            if (current !== "natasha") {
-                setJump("pavel", { label: "Ответить Наташе Инфокоуч", onClick: () => openChat("natasha") });
-            }
-            await waitOpen("natasha");
-            clearJumps();
-            hideNotif();
-
-            await wait(250);
-            await choose("natasha", [{ label: "Заблокировать Наташу", danger: true, icon: "ban", echo: false }]);
-            blocked.add("natasha");
-            updateHeaderStatus("natasha");
-            renderDialogs();
-            sys("natasha", "Вы заблокировали Наташу Инфокоуч");
-            beat("block");
-
-            await wait(900);
-            bumpTime();
-            await say("gorilla", "Красава. Хватит читать — встречаемся на станции «Биржа», покажу, как это работает на бегу", {
-                typing: 750,
-                sticky: true,
-                cta: "Открыть",
-            });
-            setJump("natasha", { label: "Перейти в чат с Гориллой", onClick: () => openChat("gorilla") });
-            await waitOpen("gorilla");
-            clearJumps();
-            hideNotif();
-
-            await wait(300);
-            runButton("gorilla");
+            await wait(260);
+            await say("pavel", "Куда бы ни пошёл курс — разница твоя. Погнали в забег, покажу вживую, как работает система", { typing: 420 });
+            await wait(180);
+            runButton("pavel");
         }
 
         function finish(how) {
             if (!alive) return;
             alive = false;
             timers.forEach(clearTimeout); clearTimeout(notifTimer);
-            video.pause();
+            tg.backButton(prevBack);
             beat(how);
             root.classList.add("pi-leaving");
             setTimeout(() => { root.remove(); resolve(how); }, 380);
         }
+
+        // Сразу после #boot плавно открываем экран блокировки телефона (без повторной заставки)
+        requestAnimationFrame(() => requestAnimationFrame(() => lockSec.classList.add("pi-on")));
+        lockScreen();
     });
 }
 

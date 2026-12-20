@@ -11,9 +11,8 @@ export const cardsConfig = (env = process.env) => ({
     gapSec: num(env.CARDS_GAP_SEC, 12),      // вторая — через 500+ м
     caseDaily: num(env.CARDS_CASE_DAILY, 5), // сколько раз в сутки кейс может дать карты
     runTtlSec: num(env.CARDS_RUN_TTL_SEC, 3 * 3600),
-    // тест (30.10.2026): каждому игроку один раз +testCards Карт — при первой проверке баланса или старте забега.
-    // Выключить — TEST_CARDS=0 в настройках Vercel (уже выданное остаётся)
-    testCards: num(env.TEST_CARDS, 1000),
+    // По умолчанию 0 (fail-closed): тестовые слитки выдаются только при явном TEST_CARDS>0 в env
+    testCards: num(env.TEST_CARDS, 0),
 });
 // цены в картах — должны совпадать с CARD_SHOP в js/config.js (клиент только показывает)
 export const CARD_PRICES = { x2run: 5, mizlate: 8, magnetrun: 12, dash: 15, hero_dima: 250, hero_tovarus: 250, hero_nikita: 650 };
@@ -47,6 +46,8 @@ export async function handleCards(action, body, who, { store, env = process.env,
         return { status: 200, json: { ok: true, cards: r.cards, inRun: r.count } };
     }
     if (action === "casecard") {
+        // Legacy-эндпоинт закрыт в проде (слитки из кейсов выдаёт серверный caseopen); включается только явно для обратной совместимости
+        if (env.ALLOW_LEGACY_CASECARD !== "1") return { status: 403, json: { error: "use_caseopen" } };
         const caseId = String(body.caseId || ""), range = Object.hasOwn(CASE_CARDS, caseId) ? CASE_CARDS[caseId] : null;
         if (!range) return { status: 400, json: { error: "bad_case" } };
         const openId = String(body.openId || "");

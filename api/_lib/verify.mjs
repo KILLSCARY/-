@@ -10,22 +10,39 @@ const MEMBER = new Set(["creator", "administrator", "member"]);
 export const REF_RE = /^ref_(\d{1,20})$/;
 
 async function tgApi(token, method, params, fetchImpl) {
-    const r = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+    const opts = {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params),
-    });
+    };
+    if (typeof AbortSignal?.timeout === "function") opts.signal = AbortSignal.timeout(5000);
+    const r = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, opts);
     return r.json();
 }
 
-// подписан ли игрок на канал; первый раз — очки рейтинга за задание «Подписаться на NS Store»
+// подписан ли игрок на канал; первый раз — очки рейтинга за задание «Подписаться на NS Store».
+// Кэшируем в Redis (24 ч если подписан, 45 с если нет), чтобы на пике 10k не упереться в лимит getChatMember Telegram.
 export async function checkSub(who, { store, env = process.env, now = Date.now(), fetchImpl = fetch }) {
     const token = env.SUB_BOT_TOKEN || env.BOT_TOKEN, chat = env.SUB_CHANNEL || "@Nesuschiystore";
     if (!token) return { status: 503, json: { error: "sub_off" } };
+    const useCache = env.SUB_CACHE !== "0" && typeof store.subCacheGet === "function";
+    if (useCache) {
+        const cached = await store.subCacheGet(who.id, now).catch(() => null);
+        if (cached !== null) return { status: 200, json: { subscribed: cached, points: 0, cached: true } };
+    }
     let j;
-    try { j = await tgApi(token, "getChatMember", { chat_id: chat, user_id: Number(who.id) }, fetchImpl); } catch { return { status: 502, json: { error: "tg_failed" } }; }
-    // бот не админ канала или канал не найден — проверить нельзя (не «не подписан»)
-    if (!j?.ok) return { status: 503, json: { error: "sub_off", reason: String(j?.description || "").slice(0, 120) } };
+    try { j = await tgApi(token, "getChatMember", { chat_id: chat, user_id: Number(who.id) }, fetchImpl); } catch (err) {
+        console.error("[verify] getChatMember failed:", err?.message || err);
+        return { status: 502, json: { error: "tg_failed" } };
+    }
+    // бот не админ канала или канал не найден — проверить нельзя (не «не подписан»), сырую строку Telegram не светим
+    if (!j?.ok) {
+        console.error("[verify] getChatMember not ok:", j?.error_code, j?.description);
+        return { status: 503, json: { error: "sub_off" } };
+    }
     const st = j.result?.status;
     const subscribed = MEMBER.has(st) || (st === "restricted" && Boolean(j.result.is_member));
+    if (useCache) {
+        await store.subCacheSet(who.id, subscribed, subscribed ? 86400 : 45, now).catch(() => {});
+    }
     let points = 0;
     if (subscribed && (await store.taskOnce(who.id, "store", now))) {
         points = RATING.tasks.store;
@@ -50,11 +67,18 @@ export async function trackRef(who, { store, now = Date.now() }) {
     return store.refAdd(m[1], who.id, now);
 }
 
-let botName = null; // username бота — для ссылки-приглашения, спрашиваем у Telegram один раз
+let botName = null; // username бота — для ссылки-приглашения, спрашиваем у Telegram один раз (сбой не кэшируем!)
 async function inviteLink(who, env, fetchImpl) {
     let base = env.INVITE_LINK || "";
     if (!base && env.BOT_TOKEN) {
-        if (botName === null) { try { const j = await tgApi(env.BOT_TOKEN, "getMe", {}, fetchImpl); botName = j?.ok ? j.result.username || "" : ""; } catch { botName = ""; } }
+        if (!botName) {
+            try {
+                const j = await tgApi(env.BOT_TOKEN, "getMe", {}, fetchImpl);
+                if (j?.ok && j.result?.username) botName = j.result.username;
+            } catch (err) {
+                console.error("[verify] getMe failed:", err?.message || err);
+            }
+        }
         if (botName) base = `https://t.me/${botName}`;
     }
     return base ? `${base}${base.includes("?") ? "&" : "?"}startapp=ref_${who.id}` : null;

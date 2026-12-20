@@ -1,0 +1,613 @@
+/* Анкета предзаписи в стиле pmb-anketa.ru: #111214 фон, карточка #1c1e22, мята #6aebdf,
+   шрифты Unbounded (заголовки и кнопки), Oswald (шаг), Inter Tight (текст и поля ввода). */
+
+.pmb-anketa.modal {
+    display: block;
+    padding: 0;
+    overflow-anchor: none;
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: #111214;
+    color: #f4f6f9;
+    font-family: var(--font-body);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    user-select: text;
+    -webkit-user-select: text;
+    color-scheme: dark;
+    animation: wzFadeIn 180ms ease-out both;
+}
+
+.pmb-anketa[hidden] {
+    display: none !important;
+}
+
+.pmb-anketa *,
+.pmb-anketa *::before,
+.pmb-anketa *::after {
+    box-sizing: border-box;
+}
+
+.wz-wrap {
+    min-height: 100%;
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+    padding: calc(20px + var(--tg-safe-top, 0px)) 16px calc(28px + max(var(--tg-safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)) + var(--wz-kb, 0px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    position: relative;
+}
+
+.wz-close {
+    position: fixed;
+    top: calc(14px + var(--tg-safe-top, 0px));
+    right: 14px;
+    z-index: 68;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid #38383e;
+    background: rgba(27, 27, 31, 0.9);
+    color: #a5abb4;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.wz-close:hover {
+    background: #282a30;
+    border-color: #565a64;
+    color: #ffffff;
+}
+
+.wz-close:active {
+    transform: scale(0.94);
+}
+
+.wz-close svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.wz-brand {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 520px;
+    gap: 12px;
+    padding-right: 36px;
+}
+
+.wz-brand img {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.wz-brand h1 {
+    margin: 0 0 4px;
+    font: 700 clamp(13px, 3.3vw, 17px)/1.3 var(--font-display);
+    color: #ffda80;
+}
+
+.wz-brand p {
+    margin: 0;
+    color: #c3ceda;
+    font-size: 14px;
+}
+
+.wz-reward {
+    margin: 14px 0 0;
+    font-size: 16px;
+    line-height: 1.4;
+    font-weight: 700;
+    color: #88e9d8;
+}
+
+.wz-card {
+    width: 100%;
+    max-width: 520px;
+    border-radius: 20px;
+    padding: 24px;
+    background: #171d25;
+    border: 1px solid #354050;
+}
+
+/* Прогресс по четырём вопросам */
+.wz-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wz-step-lbl {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    font-size: 17px;
+    line-height: 22px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #a6acb5;
+    font-variant-numeric: tabular-nums;
+}
+
+.wz-step-hint {
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: 13px;
+    line-height: 18px;
+    color: #6aebdf;
+    text-align: right;
+}
+
+.wz-prog {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 12px 0 24px;
+}
+
+.wz-seg {
+    height: 12px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+}
+
+.wz-seg:disabled {
+    cursor: default;
+}
+
+.wz-seg i {
+    display: block;
+    width: 100%;
+    height: 3px;
+    border-radius: 99px;
+    background: #38383e;
+    transition: background-color 200ms ease;
+}
+
+.wz-seg.is-done i,
+.wz-seg.is-on i {
+    background: #6aebdf;
+}
+
+/* Контент шага */
+.wz-body {
+    animation: wzStepIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wz-title {
+    margin: 0 0 18px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(19px, 5vw, 24px);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    text-transform: uppercase;
+    color: #ffffff;
+}
+
+.wz-intro-copy {
+    margin: 4px 0 24px;
+    font-family: var(--font-body);
+    font-size: clamp(18px, 4.6vw, 21px);
+    line-height: 1.42;
+    font-weight: 500;
+    color: #e6e9ef;
+}
+
+.wz-intro-copy strong {
+    font-weight: 700;
+    color: #6aebdf;
+}
+
+/* Большое поле ввода с нижней линией (Имя / Телефон) */
+.wz-field {
+    display: block;
+    margin: 4px 0 12px;
+}
+
+.wz-input {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid #38383e;
+    border-radius: 0;
+    padding: 8px 0 12px;
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: clamp(26px, 7.2vw, 38px);
+    line-height: 1.15;
+    color: #ffffff;
+    outline: none;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 160ms ease;
+}
+
+.wz-input::placeholder {
+    color: #545963;
+    font-weight: 600;
+}
+
+.wz-input:focus {
+    border-bottom-color: #6aebdf;
+}
+
+.wz-input.is-err {
+    border-bottom-color: #ff8a8a;
+}
+
+.wz-note {
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #8f96a1;
+}
+
+.wz-err {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 500;
+    color: #ff8a8a;
+}
+
+/* Радио-опции (Капитал / Опыт) */
+.wz-opts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.wz-opt {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px solid #38383e;
+    background: #1b1b1f;
+    color: #f2f4f8;
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.3;
+    font-weight: 600;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.wz-opt:hover {
+    background: #232429;
+    border-color: #545760;
+}
+
+.wz-opt:active {
+    transform: scale(0.99);
+}
+
+.wz-opt.is-picked {
+    background: #213936;
+    border-color: #6aebdf;
+    color: #6aebdf;
+}
+
+.wz-opt-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid #565a64;
+    flex: none;
+    display: grid;
+    place-items: center;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.wz-opt.is-picked .wz-opt-dot {
+    border-color: #6aebdf;
+    background: #6aebdf;
+}
+
+.wz-opt.is-picked .wz-opt-dot::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #03161a;
+}
+
+/* Экран проверки ответов — 1-в-1 как на pmb-anketa.ru */
+.wz-review {
+    border-radius: 14px;
+    border: 1px solid #2f333a;
+    background: #1b1c20;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.wz-rev-item {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    position: relative;
+    min-width: 0;
+    transition: background-color 140ms ease;
+}
+
+.wz-rev-item:hover {
+    background: #213936;
+}
+
+.wz-rev-item.is-full {
+    grid-column: 1 / -1;
+    border-top: 1px solid #2f333a;
+}
+
+.wz-rev-item.is-right {
+    border-left: 1px solid #2f333a;
+}
+
+.wz-rev-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.wz-rev-lbl {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: #8c929c;
+}
+
+.wz-rev-ico {
+    width: 14px;
+    height: 14px;
+    stroke: #6aebdf;
+    stroke-width: 1.6;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+    opacity: 0.85;
+}
+
+.wz-rev-val {
+    font-size: 15px;
+    line-height: 1.3;
+    font-weight: 700;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+/* Кнопки действий внизу карточки */
+.wz-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 24px;
+}
+
+.wz-btn {
+    min-height: 52px;
+    padding: 14px 20px;
+    border-radius: 999px;
+    border: 0;
+    font-family: var(--font-display);
+    font-size: 13px;
+    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    transition: background-color 140ms ease, color 140ms ease, transform 120ms ease, opacity 140ms ease;
+}
+
+.wz-btn:active {
+    transform: scale(0.98);
+}
+
+.wz-btn:disabled {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.wz-btn-primary {
+    flex: 2;
+    background: #f5ca6d;
+    color: #1b1813;
+}
+
+.wz-btn-primary:hover {
+    background: #ffda80;
+}
+
+.wz-btn-back {
+    flex: 1;
+    background: #252529;
+    color: #ffffff;
+}
+
+.wz-btn-back:hover {
+    background: #303137;
+}
+
+.wz-btn-link {
+    width: 100%;
+    margin-top: 10px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid #38383e;
+    background: transparent;
+    color: #cfd4dc;
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.wz-btn-link:hover {
+    border-color: #6aebdf;
+    color: #6aebdf;
+}
+
+/* Экран успешной отправки */
+.wz-done {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.wz-done-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: #213936;
+    border: 1px solid rgba(106, 235, 223, 0.5);
+    color: #6aebdf;
+    display: grid;
+    place-items: center;
+}
+
+.wz-done-badge svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.wz-done-copy {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #d6dbe3;
+}
+
+.wz-done-copy strong {
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.wz-done-pts {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #6aebdf;
+}
+
+@keyframes wzFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes wzStepIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 560px) {
+    .wz-wrap {
+        justify-content: flex-start;
+        padding-top: calc(44px + var(--tg-safe-top, 0px));
+        gap: 18px;
+    }
+
+    .wz-card {
+        padding: 20px 18px;
+        border-radius: 18px;
+    }
+
+    .wz-prog {
+        margin: 10px 0 20px;
+    }
+
+    .wz-opt {
+        min-height: 44px;
+        padding: 10px 14px;
+        font-size: 14px;
+    }
+
+    .wz-review {
+        grid-template-columns: 1fr;
+    }
+
+    .wz-rev-item.is-right {
+        border-left: 0;
+        border-top: 1px solid #2f333a;
+    }
+
+    .wz-actions {
+        margin-top: 20px;
+    }
+
+    .wz-btn {
+        min-height: 48px;
+        padding: 12px 14px;
+        font-size: 12px;
+    }
+}
+
+@media (max-width: 560px) and (max-height: 725px) {
+    .wz-wrap { padding: calc(12px + var(--tg-safe-top, 0px)) 12px calc(12px + var(--wz-kb, 0px) + env(safe-area-inset-bottom, 0px)); gap: 12px; }
+    .wz-card { padding: 14px; }
+    .wz-brand img { width: 38px; height: 38px; }
+    .wz-brand p { font-size: 12px; }
+    .wz-title { font-size: 16px; margin-bottom: 12px; }
+    .wz-actions { margin-top: 12px; }
+    .wz-btn { min-height: 44px; padding: 9px; font-size: 11px; }
+    .wz-prog { margin: 4px 0 10px; }
+    .wz-rev-item { padding: 8px 12px; gap: 2px; }
+    .wz-rev-val { font-size: 14px; }
+    .wz-opt { padding: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pmb-anketa,
+    .wz-body {
+        animation: none;
+    }
+}

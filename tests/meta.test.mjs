@@ -157,10 +157,12 @@ test("промокод: цены 3000/6000/10000, 72 часа, один в не�
     assert.equal(buyPromo(s, { promoId: "nope", now: T0, rng: low }).status, 400);
 });
 
-test("две покупки кода одновременно: второй отказ, NSS списаны один раз", async () => {
+test("две покупки кода одновременно: когда промо закрыты — 403; при PROMOS_OPEN=1 второй отказ, NSS списаны один раз", async () => {
     const store = memoryStore();
     await store.metaCas("7", null, JSON.stringify({ ...emptyMeta(), nss: 7000 }));
-    const [a, b] = await Promise.all([call(store, "promobuy", { promo: "p5" }), call(store, "promobuy", { promo: "p5" })]);
+    assert.equal((await call(store, "promobuy", { promo: "p5" })).status, 403);
+    const callOpen = (body) => handle("promobuy", { ...body, initData: signInitData({ user: JSON.stringify({ id: 7, first_name: "A" }), auth_date: String(Math.floor(T0 / 1000)) }, "t"), action: "promobuy" }, { store, env: { ...env, PROMOS_OPEN: "1" }, now: T0 });
+    const [a, b] = await Promise.all([callOpen({ promo: "p5" }), callOpen({ promo: "p5" })]);
     assert.deepEqual([a.status, b.status].sort(), [200, 403]);
     assert.equal((await call(store, "meta")).json.nss, 4000);
     assert.equal((await call(store, "meta")).json.promos.length, 1);
@@ -181,7 +183,7 @@ test("API: код уходит менеджерам, забег начисляе
     await store.metaCas(7, null, JSON.stringify({ ...emptyMeta(), nss: 3000 }));
     const fetchImpl = async (u, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true }) }; };
     const body = { action: "promobuy", promo: "p5", initData: signInitData({ user: JSON.stringify({ id: 7, first_name: "A" }), auth_date: String(Math.floor(T0 / 1000)) }, "t") };
-    const r = await handle("promobuy", body, { store, env: { ...env, LEADS_CHAT_ID: "-1" }, now: T0, fetchImpl });
+    const r = await handle("promobuy", body, { store, env: { ...env, LEADS_CHAT_ID: "-1", PROMOS_OPEN: "1" }, now: T0, fetchImpl });
     assert.equal(r.status, 200);
     assert.ok(sent[0].text.includes(r.json.promo.code));
     assert.equal(r.json.meta.nss, 0);
@@ -220,15 +222,23 @@ test("гонка: копится из смены, видна в рейтинге
     assert.equal((await call(store, "meta", {}, next)).json.promos[0].code, "NSS-******"); // в телефон код гонки не уходит
 });
 
-test("заявка, дошедшая до менеджеров, даёт NSS один раз; друг пробежал — бонус", async () => {
+const filledForm = {
+    contact: "+7 900 000-00-00",
+    anketa: [["Имя", "Игрок"], ["Телефон", "+7 900 000-00-00"], ["Текущий капитал", "До 50.000 рублей"], ["Опыт в заработке", "Новичок, начинаю с нуля"]],
+};
+
+test("полная анкета даёт 2500 NSS один раз, даже при одновременных запросах; друг пробежал — бонус", async () => {
     const store = memoryStore();
     await store.refAdd("9", "7");
     const fetchImpl = async () => ({ json: async () => ({ ok: true }) });
     const init = signInitData({ user: JSON.stringify({ id: 7, first_name: "A" }), auth_date: String(Math.floor(T0 / 1000)) }, "t");
     const ctx = { store, env: { ...env, LEADS_CHAT_ID: "-5", LEADS_COOLDOWN_SEC: "0" }, now: T0, fetchImpl };
     assert.equal((await handle("apply", { initData: init, contact: "@a" }, ctx)).status, 200);
-    await handle("apply", { initData: init, contact: "@a" }, { ...ctx, now: T0 + 2000 });
-    assert.equal(JSON.parse(await store.metaGet("7")).nss, META.bonus.lead);
+    assert.equal((await call(store, "meta")).json.nss, 0, "одного контакта недостаточно");
+    const results = await Promise.all([0, 1, 2].map(() => handle("apply", { initData: init, ...filledForm }, ctx)));
+    assert.deepEqual(results.map(r => r.json.nss).sort(), [0, 0, 2500]);
+    assert.equal((await call(store, "meta")).json.nss, 2500);
+    assert.equal((await call(store, "meta")).json.leadPaid, true);
     await handle("cardrun", { initData: init }, ctx);
     const { runNss } = await import("../api/_lib/meta.mjs");
     await runNss({ id: "7", user: {} }, 1200, "abcdef", { store, now: T0 });
@@ -257,7 +267,7 @@ test("суточный лимит 200 NSS общий: забеги, смена �
     assert.equal(s.nss, 200);
 });
 
-test("сюжет: 2500 NSS один раз за финального босса, вне суточного лимита; кто прошёл раньше — получит при входе", async () => {
+test("прежняя победа над боссом даёт золото, бонус NSS привязан только к анкете", async () => {
     const store = memoryStore(), init = signInitData({ user: JSON.stringify({ id: 7, first_name: "A" }), auth_date: String(Math.floor(T0 / 1000)) }, "t");
     const ctx = { store, env, now: T0 };
     assert.equal((await handle("reward", { initData: init, key: "boss:3" }, ctx)).status, 403); // без забега главы не выдаётся
@@ -265,14 +275,98 @@ test("сюжет: 2500 NSS один раз за финального босса,
     assert.equal((await handle("reward", { initData: init, key: "boss:3" }, ctx)).status, 403, "без второго босса");
     await store.grant("7", "boss:2", 6000, T0);
     const r = await handle("reward", { initData: init, key: "boss:3" }, ctx);
-    assert.equal(r.json.nss, META.bonus.story);
-    assert.equal(r.json.meta.nss, 2500);
-    assert.equal((await handle("reward", { initData: init, key: "boss:3" }, ctx)).json.nss, 0);
-    assert.equal((await call(store, "meta")).json.nss, 2500);
+    assert.equal(r.json.amount, 12000);
+    assert.equal((await handle("reward", { initData: init, key: "boss:3" }, ctx)).json.granted, false);
+    assert.equal((await call(store, "meta")).json.nss, 0);
     const old = memoryStore();
     await old.grant("7", "boss:3", 12000, T0 - 1);
-    assert.equal((await call(old, "meta")).json.nss, 2500);
-    assert.equal((await call(old, "meta")).json.nss, 2500);
+    assert.equal((await call(old, "meta")).json.nss, 0);
+    await old.metaCas("7", null, JSON.stringify({ ...emptyMeta(), nss: 2500, once: { story: 1 } }));
+    assert.equal((await call(old, "meta")).json.nss, 2500, "уже выданные бонусы сохраняются");
+});
+
+test("без чата полная анкета ждёт в Redis, бонус приходит сразу и один раз, после настройки работает доставка", async () => {
+    const { drainLeads } = await import("../api/_lib/leads.mjs");
+    const store = { ...memoryStore(), kind: "redis" };
+    const initData = signInitData({ user: JSON.stringify({ id: 7 }), auth_date: String(T0 / 1000) }, "t");
+    const sent = [];
+    const fetchImpl = async (_, options) => {
+        sent.push(JSON.parse(options.body));
+        return { json: async () => ({ ok: true }) };
+    };
+    const ctx = { store, env, now: T0, fetchImpl };
+    const submit = (body, now = T0) => handle("apply", { initData, ...body }, { ...ctx, now });
+    assert.equal((await submit({ contact: filledForm.contact })).status, 503);
+    assert.equal((await submit({ ...filledForm, anketa: filledForm.anketa.slice(0, 3) })).status, 503);
+    const first = await submit(filledForm);
+    assert.equal(first.status, 200);
+    assert.equal(first.json.queued, true);
+    assert.equal(first.json.nss, 2500);
+    assert.equal(first.json.meta.leadPaid, true);
+    assert.equal((await submit(filledForm)).status, 429);
+    assert.equal((await drainLeads(ctx)).drained, 0);
+    assert.equal(await store.leadQueueLen(), 1);
+    assert.deepEqual(sent, []);
+    const activated = { ...ctx, env: { ...env, LEADS_CHAT_ID: "-5" } };
+    assert.equal((await drainLeads(activated)).drained, 1);
+    assert.equal((await drainLeads(activated)).drained, 0);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].chat_id, "-5");
+    assert.match(sent[0].text, /Текущий капитал/);
+    assert.equal((await submit(filledForm, T0 + 601000)).json.nss, 0);
+    assert.equal((await call(store, "meta")).json.nss, 2500);
+});
+
+test("без чата нет бонуса за анкету в памяти или при ошибке Redis, повтор после восстановления разрешён", async () => {
+    const store = memoryStore();
+    const initData = signInitData({ user: JSON.stringify({ id: 7 }), auth_date: String(T0 / 1000) }, "t");
+    let attempts = 0;
+    const submit = () => handle("apply", { initData, ...filledForm }, {
+        store, env, now: T0, fetchImpl: async () => { attempts++; throw Error("unexpected send"); },
+    });
+    assert.equal((await submit()).status, 503);
+    store.kind = "redis";
+    const save = store.leadSave;
+    store.leadSave = async () => { throw Error("test: Redis unavailable"); };
+    assert.equal((await submit()).status, 503);
+    assert.equal((await call(store, "meta")).json.nss, 0);
+    assert.equal(await store.leadQueueLen(), 0);
+    store.leadSave = save;
+    assert.equal((await submit()).json.nss, 2500);
+    assert.equal(attempts, 0);
+});
+
+test("после сохранения анкеты обрыв до ответа менеджерского бота не теряет бонус", async () => {
+    const store = memoryStore();
+    const initData = signInitData({ user: JSON.stringify({ id: 7 }), auth_date: String(T0 / 1000) }, "t");
+    const ctx = { store, env: { ...env, LEADS_CHAT_ID: "-5" }, now: T0 };
+    let beforeReply;
+    const fetchImpl = async () => {
+        beforeReply = (await call(store, "meta")).json.nss;
+        return { json: async () => ({ ok: true }) };
+    };
+    const response = await handle("apply", { initData, ...filledForm }, { ...ctx, fetchImpl });
+    assert.equal(beforeReply, 2500);
+    assert.equal(response.json.meta.nss, 2500);
+    assert.equal(response.json.nss, 0);
+    assert.equal((await call(store, "meta")).json.nss, 2500);
+});
+
+test("анкета в очереди: восстанавливаем сбой записи NSS и учитываем прежние 100", async () => {
+    const store = memoryStore();
+    const initData = signInitData({ user: JSON.stringify({ id: 7 }), auth_date: String(T0 / 1000) }, "t");
+    const ctx = { store, env: { ...env, LEADS_CHAT_ID: "-5" }, now: T0,
+        fetchImpl: async () => ({ json: async () => ({ ok: false, error_code: 429 }) }) };
+    await store.metaCas("7", null, JSON.stringify({ ...emptyMeta(), nss: 135, once: { lead: 1 } }));
+    const cas = store.metaCas;
+    store.metaCas = async () => false;
+    const result = await handle("apply", { initData, ...filledForm }, ctx);
+    assert.equal(result.json.queued, true);
+    assert.equal(result.json.bonusPending, true);
+    store.metaCas = cas;
+    assert.equal((await call(store, "meta")).json.nss, 2535);
+    assert.equal((await call(store, "meta")).json.nss, 2535);
+    assert.equal(await store.leadQueueLen(), 1);
 });
 
 test("скрытый участник: нет в таблице и гонке, места пересчитаны, приза нет", async () => {

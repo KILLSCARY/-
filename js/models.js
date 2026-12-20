@@ -7,6 +7,39 @@ import { GLTFLoader } from "./vendor/jsm/GLTFLoader.js";
 // Модели упакованы gltfpack без meshopt-сжатия (только квантование вершин): распаковщик meshopt
 // работает на WebAssembly, а страницы со строгой CSP (claude.ai) его запрещают.
 const loader = new GLTFLoader();
+// Фоновый загрузчик со своим LoadingManager и ограничением параллелизма (4):
+// отложенные пропы/препятствия НЕ блокируют стартовый экран #boot и не забивают 4G-канал.
+const bgLoader = new GLTFLoader(new THREE.LoadingManager());
+const bgQueue = [];
+let bgActive = 0;
+const MAX_BG_CONCURRENT = 4;
+function pumpBgQueue() {
+    while (bgActive < MAX_BG_CONCURRENT && bgQueue.length) {
+        const job = bgQueue.shift();
+        bgActive++;
+        job(() => { bgActive--; pumpBgQueue(); });
+    }
+}
+
+export function disposeObject3D(root, { keepShared = false } = {}) {
+    if (!root) return;
+    const geos = new Set(), mats = new Set(), texs = new Set();
+    root.traverse((o) => {
+        if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
+        if (o.geometry && (!keepShared || !o.geometry.userData?.shared)) geos.add(o.geometry);
+        for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+            if (!m || (keepShared && m.userData?.shared)) continue;
+            mats.add(m);
+            for (const k of ["map", "normalMap", "emissiveMap", "roughnessMap", "metalnessMap", "aoMap", "alphaMap"]) {
+                const t = m[k];
+                if (t && (!keepShared || !t.userData?.shared)) texs.add(t);
+            }
+        }
+    });
+    texs.forEach((t) => t.dispose?.());
+    mats.forEach((m) => m.dispose?.());
+    geos.forEach((g) => g.dispose?.());
+}
 
 function base64ToBuffer(b64) {
     const bin = atob(b64);
@@ -104,10 +137,19 @@ export function upgradeTextures(root, base, mode, loadTexture = hdTexture) {
                     t.needsUpdate = true;
                     m[key] = t;
                     m.needsUpdate = true;
-                    if (old.userData.hd) replaced.add(old);
+                    replaced.add(old);
                 }
             });
-            replaced.forEach(texture => texture.dispose());
+            // Освобождаем старую текстуру (и исходную из GLB тоже), только если ни один меш на root на неё больше не ссылается
+            if (replaced.size) {
+                root.traverse((o) => {
+                    if (!o.isMesh) return;
+                    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+                        if (m?.[key]) replaced.delete(m[key]);
+                    }
+                });
+                replaced.forEach((texture) => texture.dispose());
+            }
         });
     }));
 }
@@ -115,15 +157,37 @@ export function upgradeTextures(root, base, mode, loadTexture = hdTexture) {
 // Заранее скачанные модели (байты): бойцов босса качаем ещё в забеге, чтобы встреча с ним не стояла на загрузке.
 // Храним байты, а не готовую сцену: бой свою модель потом выкидывает, а из байтов каждый раз собирается свежая.
 const bytes = new Map();
+const MAX_PRELOAD_BYTES = 3;
 export function preloadModel(url) {
     if (!url || url.endsWith(".json")) return Promise.resolve(null);
-    if (!bytes.has(url)) bytes.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
-        .then((b) => { if (!b) bytes.delete(url); return b; }));
+    if (!bytes.has(url)) {
+        if (bytes.size >= MAX_PRELOAD_BYTES) bytes.delete(bytes.keys().next().value);
+        bytes.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
+            .then((b) => { if (!b) bytes.delete(url); return b; }));
+    }
     return bytes.get(url);
 }
 
 export function loadModel(url, onLoad, onError = () => {}, { deferred = false } = {}) {
-    if (deferred) return void later(() => loadModel(url, onLoad, onError));
+    if (deferred) {
+        return void later(() => {
+            bgQueue.push((finish) => {
+                const wrapLoad = (gltf) => { finish(); matteCharacters(gltf.scene); sharpen(gltf.scene); gltf.scene.userData.src = url; onLoad(gltf); };
+                const wrapErr = (err) => { finish(); onError(err); };
+                if (bytes.has(url)) {
+                    bytes.get(url).then((b) => (b ? bgLoader.parse(b, "", wrapLoad, wrapErr) : bgLoader.load(url, wrapLoad, undefined, wrapErr)));
+                } else if (!url.endsWith(".json")) {
+                    bgLoader.load(url, wrapLoad, undefined, wrapErr);
+                } else {
+                    fetch(url)
+                        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${url}`))))
+                        .then((j) => bgLoader.parse(base64ToBuffer(j.glb), "", wrapLoad, wrapErr))
+                        .catch(wrapErr);
+                }
+            });
+            pumpBgQueue();
+        });
+    }
     const done = onLoad;
     onLoad = (gltf) => { matteCharacters(gltf.scene); sharpen(gltf.scene); gltf.scene.userData.src = url; done(gltf); }; // src — откуда модель (замеры нагрузки)
     if (bytes.has(url)) return void bytes.get(url).then((b) => (b ? loader.parse(b, "", onLoad, onError) : loader.load(url, onLoad, undefined, onError)));

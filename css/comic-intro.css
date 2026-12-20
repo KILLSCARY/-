@@ -1,0 +1,840 @@
+/* Полноэкранный motion-комикс 9:16 (сетка 4px, Ink/Graphite + #e3b456 + #4cc38a, без нейрослопа). */
+.ci {
+  --ci-deep: #06080d;
+  --ci-bg: #090b12;
+  --ci-card: rgba(15, 18, 26, 0.92);
+  --ci-raised: rgba(24, 29, 40, 0.94);
+  --ci-line: rgba(238, 240, 245, 0.12);
+  --ci-line-2: rgba(238, 240, 245, 0.2);
+  --ci-ink: #05060a;
+  --ci-text: #eef0f5;
+  --ci-text-2: #b4bac8;
+  --ci-muted: #848c9e;
+  --ci-gold: #e3b456;
+  --ci-gold-ink: #1c1407;
+  --ci-pos: #4cc38a;
+  --ci-neg: #e5484d;
+  --ci-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--ci-deep);
+  color: var(--ci-text);
+  font-family: "Inter Tight", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 240ms var(--ci-ease);
+}
+.ci.ci-out { opacity: 0; pointer-events: none; }
+.ci * { box-sizing: border-box; }
+:where(.ci button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ci button:focus-visible { outline: 2px solid var(--ci-gold); outline-offset: 2px; }
+.ci .num { font-variant-numeric: tabular-nums; }
+.ci-i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ci-phone {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  background: var(--ci-bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  --px: 0px;
+  --py: 0px;
+}
+@media (min-width: 540px) {
+  .ci-phone {
+    height: min(860px, calc(100% - 24px));
+    border-radius: 24px;
+    border: 1px solid var(--ci-line-2);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.ci-phone.ci-shake {
+  animation: ciShake 320ms var(--ci-ease);
+}
+@keyframes ciShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-5px, 2px, 0); }
+  36% { transform: translate3d(5px, -2px, 0); }
+  56% { transform: translate3d(-3px, 1px, 0); }
+  76% { transform: translate3d(2px, -1px, 0); }
+}
+
+/* ---------- Полноэкранный 9:16 арт + кинематографичный наезд камеры ---------- */
+.ci-bg-stack {
+  position: absolute;
+  inset: -12px;
+  z-index: 0;
+  pointer-events: none;
+  transform: translate3d(var(--px), var(--py), 0);
+  transition: transform 280ms var(--ci-ease);
+}
+.ci-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
+}
+.ci-bg.prev { opacity: 0; }
+.ci-bg.prev.on { opacity: 1; }
+.ci-bg.curr { opacity: 1; }
+.ci-bg.curr.enter {
+  animation: ciPageEnter 680ms var(--ci-ease) both;
+}
+@keyframes ciPageEnter {
+  0% { opacity: 0; transform: scale(1.07); }
+  32% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Мягкая читаемость сверху и глубокая комикс-тень снизу — лица в центре полностью открыты */
+.ci-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 8, 13, 0.68) 0%,
+    rgba(6, 8, 13, 0.14) 14%,
+    rgba(6, 8, 13, 0) 44%,
+    rgba(9, 11, 18, 0.62) 60%,
+    rgba(9, 11, 18, 0.94) 76%,
+    rgba(9, 11, 18, 0.99) 100%
+  );
+}
+
+/* Вспышка при входе Павла / обвале / победе */
+.ci-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+}
+.ci-flash.is-gold { background: rgba(227, 180, 86, 0.24); }
+.ci-flash.is-neg { background: rgba(229, 72, 77, 0.26); }
+.ci-flash.is-pos { background: rgba(76, 195, 138, 0.22); }
+.ci-flash.on { animation: ciFlash 380ms var(--ci-ease) both; }
+@keyframes ciFlash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.ci-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* ---------- Верхняя панель прогресса ---------- */
+.ci-top {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(12px + max(var(--tg-safe-top, 0px), env(safe-area-inset-top, 0px))) 16px 8px;
+}
+.ci-top-l {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.ci-top-r {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.ci-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(11, 13, 20, 0.72);
+  border: 1px solid var(--ci-line-2);
+  color: var(--ci-text);
+  display: grid;
+  place-items: center;
+  flex: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-icon:hover { background: var(--ci-raised); }
+.ci-icon:active { transform: scale(0.94); }
+
+.ci-pill {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(11, 13, 20, 0.72);
+  border: 1px solid var(--ci-line-2);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ci-text);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.ci-prog {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  flex: 1;
+  max-width: 152px;
+}
+.ci-seg {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(238, 240, 245, 0.24);
+  transition: background-color 220ms var(--ci-ease), transform 180ms var(--ci-ease);
+}
+.ci-seg.done { background: var(--ci-pos); }
+.ci-seg.on { background: var(--ci-gold); transform: scaleY(1.35); }
+
+.ci-skip {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(11, 13, 20, 0.72);
+  border: 1px solid var(--ci-line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ci-text-2);
+  flex: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 140ms var(--ci-ease), color 140ms var(--ci-ease);
+}
+.ci-skip:hover { background: var(--ci-raised); color: var(--ci-text); }
+
+/* ---------- Нижняя комикс-сцена поверх полноэкранного арта ---------- */
+.ci-stage {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@keyframes ciPop {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Плашка номера и названия главы в графическом стиле комикса */
+.ci-kicker {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 10px 0 4px;
+  border-radius: 6px;
+  background: rgba(11, 13, 20, 0.92);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  animation: ciPop 240ms var(--ci-ease) both;
+}
+.ci-kicker b {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--ci-gold);
+  color: var(--ci-gold-ink);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+.ci-kicker span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ci-text);
+}
+
+/* Реплики героев — чёткие комикс-плашки с жёсткой графичной тенью */
+.ci-dlg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ci-bub {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  border-left: 3px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: ciPop 280ms var(--ci-ease) var(--d, 0ms) both;
+}
+.ci-bub.is-pavel { border-left-color: var(--ci-gold); }
+.ci-bub.is-speedy { border-left-color: var(--ci-pos); }
+.ci-bub.is-natasha { border-left-color: var(--ci-neg); }
+
+.ci-ava {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  flex: none;
+  border: 1.5px solid var(--ci-line-2);
+  background: var(--ci-raised);
+}
+.ci-bub.is-pavel .ci-ava { border-color: rgba(227, 180, 86, 0.7); }
+.ci-bub.is-speedy .ci-ava { border-color: rgba(76, 195, 138, 0.7); }
+.ci-bub.is-natasha .ci-ava { border-color: rgba(229, 72, 77, 0.7); }
+
+.ci-btxt {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ci-who-row { display: flex; align-items: center; gap: 6px; }
+.ci-who { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ci-text-2); }
+.ci-bub.is-pavel .ci-who { color: var(--ci-gold); }
+.ci-bub.is-speedy .ci-who { color: var(--ci-pos); }
+.ci-bub.is-natasha .ci-who { color: #ff7a7e; }
+
+.ci-scam {
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(229, 72, 77, 0.6);
+  color: #ff7a7e;
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+.ci-btxt p { margin: 0; font-size: 14px; line-height: 19px; color: var(--ci-text); }
+
+/* Страница 1 · угадайка с живым SVG-графиком */
+.ci-panel {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: ciPop 280ms var(--ci-ease) 70ms both;
+}
+.ci-p-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ci-text-2);
+}
+.ci-p-head b { font-size: 14px; font-weight: 600; color: var(--ci-text); }
+
+.ci-chart {
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+  background: rgba(6, 8, 13, 0.72);
+  border: 1px solid var(--ci-line);
+  display: block;
+}
+.ci-c-mid { stroke: rgba(238, 240, 245, 0.14); stroke-dasharray: 4 4; stroke-width: 1; }
+.ci-c-line {
+  fill: none;
+  stroke: var(--ci-text-2);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 280;
+  stroke-dashoffset: 0;
+}
+.ci-chart.is-neg .ci-c-line {
+  stroke: var(--ci-neg);
+  animation: ciDrawLine 440ms var(--ci-ease) both;
+}
+@keyframes ciDrawLine {
+  from { stroke-dashoffset: 280; }
+  to { stroke-dashoffset: 0; }
+}
+
+.ci-bet-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ci-bet-btn {
+  height: 42px;
+  border-radius: 10px;
+  background: var(--ci-raised);
+  border: 1px solid var(--ci-line-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ci-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 140ms var(--ci-ease), border-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-bet-btn:hover { background: #222838; border-color: rgba(227, 180, 86, 0.55); }
+.ci-bet-btn:active { transform: scale(0.97); }
+
+.ci-bet-res {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(229, 72, 77, 0.14);
+  border: 1px solid rgba(229, 72, 77, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: ciPop 240ms var(--ci-ease) both;
+}
+.ci-bet-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 500; color: #ffc2c4; }
+.ci-bet-row b { color: #ff6b70; font-size: 15px; }
+.ci-bet-sub { margin: 0; font-size: 12px; line-height: 16px; color: var(--ci-text-2); }
+
+/* Страница 2 · бумажный чек со стираемой фольгой и печатью «ФЕЙК» */
+.ci-slip {
+  position: relative;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  background: #f3ead6;
+  color: #161820;
+  box-shadow: 4px 4px 0 var(--ci-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: ciPop 280ms var(--ci-ease) 70ms both;
+}
+.ci-stamp {
+  position: absolute;
+  right: 16px;
+  top: 8px;
+  z-index: 4;
+  padding: 2px 10px;
+  border-radius: 4px;
+  border: 2.5px solid #c2242a;
+  color: #c2242a;
+  font-family: "Unbounded", "Inter Tight", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(243, 234, 214, 0.9);
+  pointer-events: none;
+  animation: ciStamp 260ms var(--ci-ease) both;
+}
+@keyframes ciStamp {
+  0% { opacity: 0; transform: scale(2.1) rotate(-18deg); }
+  100% { opacity: 0.95; transform: scale(1) rotate(-8deg); }
+}
+
+.ci-slip-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ci-slip-top small { display: block; font-size: 11px; color: #545b6b; }
+.ci-slip-top b { font-family: "Unbounded", "Inter Tight", sans-serif; font-size: 20px; line-height: 24px; font-weight: 500; color: #136841; }
+.ci-slip-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgba(22, 24, 32, 0.12);
+  color: #161820;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-slip-btn:hover { background: rgba(22, 24, 32, 0.18); }
+.ci-slip-btn:active { transform: scale(0.96); }
+.ci-slip-flag {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(229, 72, 77, 0.14);
+  color: #b7272d;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  visibility: hidden;
+}
+
+.ci-foil {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #11141c;
+  color: var(--ci-text);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  touch-action: none;
+}
+.ci-fcol { display: flex; flex-direction: column; gap: 2px; }
+.ci-fcol.r { text-align: right; }
+.ci-fcol small { font-size: 11px; color: var(--ci-text-2); }
+.ci-fcol b { font-family: "Unbounded", "Inter Tight", sans-serif; font-size: 15px; font-weight: 500; color: #ff6b70; }
+.ci-foil-cv { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.ci-foil-cue {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #161820;
+}
+
+/* Страница 3 · тактильная сделка на пирожках */
+.ci-pie-act {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ci-raised);
+  border: 1px solid rgba(227, 180, 86, 0.55);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ci-text-2);
+  animation: ciPop 280ms var(--ci-ease) 100ms both;
+  transition: background-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-pie-act b { color: var(--ci-text); font-weight: 600; }
+.ci-pie-act em {
+  font-style: normal;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: rgba(76, 195, 138, 0.16);
+  border: 1px solid rgba(76, 195, 138, 0.45);
+  color: var(--ci-pos);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.ci-pie-act:active { transform: scale(0.98); }
+
+.ci-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  animation: ciPop 260ms var(--ci-ease) both;
+}
+.ci-strip.is-win { border-color: rgba(76, 195, 138, 0.5); background: rgba(15, 24, 22, 0.94); }
+.ci-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ci-stat.r { text-align: right; }
+.ci-stat small { font-size: 11px; line-height: 15px; color: var(--ci-text-2); }
+.ci-stat b { font-family: "Unbounded", "Inter Tight", sans-serif; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--ci-text); white-space: nowrap; }
+.ci-stat.is-pos b { color: var(--ci-pos); }
+
+/* Страница 4 · проверка обвала −8% */
+.ci-crash-idle { display: flex; flex-direction: column; gap: 8px; }
+.ci-crash-btn {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: rgba(229, 72, 77, 0.18);
+  border: 1px solid rgba(229, 72, 77, 0.55);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  color: #ffb0b3;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-crash-btn:hover { background: rgba(229, 72, 77, 0.28); }
+.ci-crash-btn:active { transform: scale(0.97); }
+
+.ci-crash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  animation: ciPop 260ms var(--ci-ease) both;
+}
+.ci-cbox {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ci-cbox small { font-size: 11px; color: var(--ci-text-2); }
+.ci-cbox span { font-size: 12px; color: var(--ci-muted); }
+.ci-cbox b { font-size: 16px; font-weight: 600; }
+.ci-cbox b.neg { color: #ff6b70; }
+.ci-cbox b.pos { color: var(--ci-pos); }
+.ci-csum {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 28, 24, 0.94);
+  border: 1px solid rgba(76, 195, 138, 0.48);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ci-text);
+}
+.ci-csum b.pos { font-family: "Unbounded", "Inter Tight", sans-serif; font-size: 16px; font-weight: 500; color: var(--ci-pos); white-space: nowrap; }
+
+/* Страница 5 · 3 кита + увеличиваемый чек +57 000 ₽ */
+.ci-pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ci-pil {
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 2px 2px 0 var(--ci-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  animation: ciPop 260ms var(--ci-ease) var(--d, 0ms) both;
+}
+.ci-pil .ci-i { width: 14px; height: 14px; color: var(--ci-pos); }
+.ci-pil b { font-size: 12px; font-weight: 600; color: var(--ci-text); }
+.ci-pil span { font-size: 11px; line-height: 14px; color: var(--ci-text-2); }
+
+.ci-proof {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  text-align: left;
+  animation: ciPop 280ms var(--ci-ease) 160ms both;
+  transition: background-color 140ms var(--ci-ease), border-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-proof:hover { background: var(--ci-raised); border-color: rgba(227, 180, 86, 0.45); }
+.ci-proof:active { transform: scale(0.98); }
+.ci-proof img {
+  width: 88px;
+  height: 50px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--ci-line);
+}
+.ci-proof-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ci-proof-txt b { font-size: 14px; font-weight: 600; color: var(--ci-pos); }
+.ci-proof-txt span { font-size: 11px; line-height: 15px; color: var(--ci-text-2); }
+.ci-proof-ico { color: var(--ci-text-2); flex: none; display: inline-flex; }
+
+/* Страница 6 · 1-тап прикидка старта */
+.ci-cap-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--ci-card);
+  border: 1px solid var(--ci-line-2);
+  box-shadow: 3px 3px 0 var(--ci-ink);
+  animation: ciPop 280ms var(--ci-ease) 60ms both;
+}
+.ci-cap-lbl { font-size: 12px; color: var(--ci-text-2); }
+.ci-caps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ci-cap {
+  height: 36px;
+  border-radius: 8px;
+  background: var(--ci-raised);
+  border: 1px solid var(--ci-line-2);
+  color: var(--ci-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 140ms var(--ci-ease), border-color 140ms var(--ci-ease), color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-cap:hover { color: var(--ci-text); }
+.ci-cap:active { transform: scale(0.97); }
+.ci-cap.on {
+  background: rgba(227, 180, 86, 0.18);
+  border-color: var(--ci-gold);
+  color: var(--ci-gold);
+}
+.ci-cap-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--ci-text-2); min-height: 34px; }
+
+/* ---------- Нижняя панель кнопок ---------- */
+.ci-foot {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  padding: 6px 16px calc(16px + max(var(--tg-safe-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+  background: rgba(9, 11, 18, 0.96);
+  border-top: 1px solid var(--ci-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ci-cta {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--ci-gold);
+  color: var(--ci-gold-ink);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-cta:hover { background: #eac06a; }
+.ci-cta:active { transform: scale(0.98); }
+
+.ci-sec {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: rgba(17, 22, 30, 0.94);
+  border: 1px solid rgba(76, 195, 138, 0.48);
+  color: var(--ci-pos);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 140ms var(--ci-ease), transform 120ms var(--ci-ease);
+}
+.ci-sec:hover { background: rgba(76, 195, 138, 0.14); }
+.ci-sec:active { transform: scale(0.98); }
+
+/* Лайтбокс для увеличения скриншота +57 000 ₽ */
+.ci-lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(5, 6, 10, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+}
+.ci-lightbox[hidden] { display: none; }
+.ci-lightbox img {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--ci-line-2);
+}
+.ci-lightbox p { margin: 0; font-size: 13px; color: var(--ci-text-2); text-align: center; }
+.ci-lb-close {
+  position: absolute;
+  top: calc(16px + max(var(--tg-safe-top, 0px), env(safe-area-inset-top, 0px)));
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ci-raised);
+  border: 1px solid var(--ci-line-2);
+  color: var(--ci-text);
+  display: grid;
+  place-items: center;
+}
+
+/* Обложка раздела «Комикс с Пашей» в меню */
+.air-story.is-comic {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #11141c;
+  border: 1px solid rgba(238, 240, 245, 0.14);
+}
+.air-story.is-comic img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.air-story.is-comic h3 { font-size: 16px; font-weight: 500; color: #eef0f5; }
+.air-story.is-comic p { font-size: 13px; line-height: 19px; color: #a3a9b8; }
+
+@media (max-height: 680px) {
+  .ci-stage { gap: 8px; }
+  .ci-bub { padding: 8px 10px; }
+  .ci-btxt p { font-size: 13px; line-height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ci *, .ci-phone { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

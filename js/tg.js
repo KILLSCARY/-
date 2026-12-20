@@ -1,7 +1,7 @@
 // Тонкая прослойка над Telegram WebApp. В обычном браузере всё молча работает
 // через заглушки и localStorage, поэтому игру можно тестить без Telegram.
 
-const wa = window.Telegram?.WebApp;
+const wa = typeof window !== "undefined" ? window.Telegram?.WebApp : null;
 const inTelegram = Boolean(wa && wa.initData);
 const atLeast = (v) => Boolean(inTelegram && wa.isVersionAtLeast?.(v));
 
@@ -24,26 +24,36 @@ export const tg = {
     dev: inTelegram && (wa.initDataUnsafe?.user?.username || "").toLowerCase() === "killscary", // разработчик: все герои и кнопки «Для теста»
     initData: inTelegram ? wa.initData : "", // подписанная строка — для сервера наград (/api/prize)
     // параметр ссылки t.me/bot/app?startapp=… (q — с вопросами, noq — без); в браузере — ?startapp=… в адресе
-    startParam: (inTelegram ? wa.initDataUnsafe?.start_param : null) || new URLSearchParams(location.search).get("startapp") || "",
+    startParam: (inTelegram ? wa.initDataUnsafe?.start_param : null) || (typeof location !== "undefined" ? new URLSearchParams(location.search).get("startapp") : "") || "",
 
     // На телефоне — во весь экран (Bot API 8.0+): без шапки Telegram, вертикально, свайп вниз не закрывает игру.
     // Отступы под «чёлку» и кнопки Telegram страница берёт из CSS-переменных --tg-safe-area-inset-* и
     // --tg-content-safe-area-inset-*, которые выставляет telegram-web-app.js.
     init() {
         if (!inTelegram) return;
-        wa.ready();
-        wa.expand();
-        if (atLeast("7.7")) wa.disableVerticalSwipes();
+        const call = (method, ...args) => {
+            if (typeof wa[method] !== "function") return false;
+            try {
+                wa[method](...args);
+                return true;
+            } catch (error) {
+                console.warn(`Telegram WebApp: ${method}`, error);
+                return false;
+            }
+        };
+        if (window.__pmbReady !== wa && call("ready")) window.__pmbReady = wa;
+        call("expand");
+        if (atLeast("7.7")) call("disableVerticalSwipes");
         if (atLeast("6.1")) {
-            wa.setHeaderColor("#000000");
-            wa.setBackgroundColor("#000000");
+            call("setHeaderColor", atLeast("6.9") ? "#000000" : "bg_color");
+            call("setBackgroundColor", "#000000");
         }
-        if (atLeast("7.10")) wa.setBottomBarColor?.("#000000");
+        if (atLeast("7.10")) call("setBottomBarColor", "#000000");
         const mobile = ["android", "ios"].includes(wa.platform);
         if (mobile && atLeast("8.0")) {
-            try { wa.requestFullscreen(); } catch {}
-            try { wa.lockOrientation(); } catch {}
-            wa.onEvent?.("fullscreenFailed", () => wa.expand());
+            call("requestFullscreen");
+            call("lockOrientation");
+            call("onEvent", "fullscreenFailed", () => call("expand"));
         }
         document.documentElement.classList.add("tg", mobile ? "tg-mobile" : "tg-desktop");
     },
@@ -89,7 +99,9 @@ export const tg = {
 
     saveBest(score) {
         try { localStorage.setItem("pmb_best", String(score)); } catch {}
-        if (atLeast("6.9")) wa.CloudStorage.setItem("pmb_best", String(score), () => {});
+        if (atLeast("6.9")) {
+            try { wa.CloudStorage.setItem("pmb_best", String(score), () => {}); } catch {}
+        }
     },
 
     // Профиль игрока (кошелёк, покупки) — JSON с отметкой времени t; из локальной и облачной копии берём свежую
@@ -102,8 +114,10 @@ export const tg = {
             let raw = localStorage.getItem(key);
             if (!raw && !localStorage.getItem("pmb_legacy_profile_owner")) {
                 raw = localStorage.getItem("pmb_profile");
-                if (raw) localStorage.setItem(key, raw);
-                localStorage.setItem("pmb_legacy_profile_owner", String(id));
+                try {
+                    if (raw) localStorage.setItem(key, raw);
+                    localStorage.setItem("pmb_legacy_profile_owner", String(id));
+                } catch {}
             }
             return JSON.parse(raw || "null");
         } catch { return null; }
@@ -117,12 +131,26 @@ export const tg = {
         try { return JSON.parse(raw); } catch { return undefined; }
     },
 
-    // cloud: false — только в память телефона (пока облачная копия не прочитана)
+    // cloud: false — только в память телефона (пока облачная копия не прочитана).
+    // Telegram CloudStorage жёстко режет значения > 4096 символов синхронным throw — ужимаем копию и оборачиваем в try/catch.
     saveProfile(data, { cloud = true } = {}) {
         const text = JSON.stringify(data);
         const key = this.user?.id ? "pmb_profile:" + this.user.id : "pmb_profile";
         try { localStorage.setItem(key, text); } catch {}
-        if (cloud && atLeast("6.9")) wa.CloudStorage.setItem("pmb_profile", text, () => {});
+        if (cloud && atLeast("6.9")) {
+            let cloudText = text;
+            if (cloudText.length > 4000) {
+                try {
+                    const slim = { ...data };
+                    if (slim.learn?.sent) slim.learn = { ...slim.learn, sent: undefined };
+                    if (slim.tips) delete slim.tips;
+                    cloudText = JSON.stringify(slim);
+                } catch {}
+            }
+            if (cloudText.length <= 4096) {
+                try { wa.CloudStorage.setItem("pmb_profile", cloudText, () => {}); } catch {}
+            }
+        }
     },
 
     share(text, url) {

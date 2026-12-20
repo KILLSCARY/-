@@ -47,8 +47,17 @@ export class Profile {
         if (this.synced || this.readingCloud) return this.ready;
         this.readingCloud = true;
         this.ready = tg.cloudProfile().then((cloud) => {
-            // Ошибка Telegram не означает пустой профиль: локальная игра доступна, облачную копию не перезаписываем.
-            if (cloud === undefined) return;
+            // Ошибка/таймаут Telegram: оставляем локальную игру и повторяем синк с backoff (5с → 15с → 45с)
+            if (cloud === undefined) {
+                const attempt = this.cloudRetries || 0;
+                if (attempt < 3) {
+                    this.cloudRetries = attempt + 1;
+                    clearTimeout(this.cloudRetryT);
+                    this.cloudRetryT = setTimeout(() => this.retryCloud(), [5000, 15000, 45000][attempt]);
+                }
+                return;
+            }
+            clearTimeout(this.cloudRetryT);
             const start = this.cloudBase;
             this.synced = true;
             if ((cloud?.t || 0) > (start.t || 0)) {
@@ -116,7 +125,17 @@ export class Profile {
                 (d.bossPaid ||= {})[chapter] = 1;
                 changed = true;
             }
-            for (const field of ["started", "runAck", "won", "bossAck", "rewardAck", "gold"]) {
+            if (source.air && other.exam && !d.exam) {
+                d.exam = true;
+                d.mizBeaten = true;
+                d.story = Math.max(1, d.story || 0);
+                d.beaten = Math.max(1, d.beaten || 0);
+                if (other.storyRoutes?.[1]) (d.storyRoutes ||= {})[1] = { ...other.storyRoutes[1] };
+                delete d.storyBoss;
+                delete d.storyRouteDraft;
+                changed = true;
+            }
+            for (const field of ["started", "runAck", "won", "bossAck", "rewardAck", "air", "airAck", "gold"]) {
                 if (source[field] && !local[field]) {
                     local[field] = source[field];
                     changed = true;
@@ -174,6 +193,7 @@ export class Profile {
         d.storyIntros = { ...(d.storyIntros || {}), ...(now.storyIntros || {}) };
         d.phoneSceneSeen = !!(d.phoneSceneSeen || now.phoneSceneSeen);
         d.introSeen = !!(d.introSeen || now.introSeen);
+        d.bestDist = Math.max(d.bestDist || 0, now.bestDist || 0);
         d.chapterScenes = { ...(d.chapterScenes || {}), ...(now.chapterScenes || {}) };
         // Остальные заработки и покупки переносим дельтой. Каждая выплата босса
         // добавляется отдельно по квитанции, иначе она может попасть в дельту дважды.
@@ -191,7 +211,7 @@ export class Profile {
         }
         for (const id of Object.keys(d.up)) d.up[id] = Math.max(d.up[id] || 1, now.up?.[id] || 1);
         d.heroes = [...new Set([...(d.heroes || []), ...(now.heroes || [])])];
-        for (const k of ["tasksDone", "checked", "tried", "quiz", "bossPaid", "badges"]) {
+        for (const k of ["tasksDone", "checked", "tried", "quiz", "bossPaid", "badges", "achClaimed"]) {
             if (!now[k]) continue;
             d[k] = { ...(d[k] || {}) };
             for (const [id, value] of Object.entries(now[k] || {})) if (value) d[k][id] = value;
@@ -200,6 +220,12 @@ export class Profile {
             // Не перезаписываем более свежий ответ из облака значением, которое уже было в локальном снимке.
             if (JSON.stringify(value) !== JSON.stringify(was.anketa?.[key])) (d.anketa ||= {})[key] = value;
         }
+        if (now.anketaOpen !== was.anketaOpen) d.anketaOpen = Boolean(now.anketaOpen);
+        if (now.quests && JSON.stringify(now.quests) !== JSON.stringify(was.quests)) d.quests = { ...now.quests };
+        if (now.word && JSON.stringify(now.word) !== JSON.stringify(was.word)) d.word = { ...now.word };
+        if (now.cardPerks && JSON.stringify(now.cardPerks) !== JSON.stringify(was.cardPerks)) d.cardPerks = { ...(d.cardPerks || {}), ...now.cardPerks };
+        if (now.tips) d.tips = { ...(d.tips || {}), ...now.tips };
+        if (now.tipsOn !== was.tipsOn) d.tipsOn = now.tipsOn;
         d.walls = { ...(d.walls || {}) };
         for (const [type, stats] of Object.entries(now.walls || {})) {
             const before = was.walls?.[type] || { ok: 0, fail: 0 };
@@ -262,7 +288,7 @@ export class Profile {
         if (i >= CHAPTERS.length) return null;
         this.data.beaten = i + 1;
         this.data.chests = (this.data.chests || 0) + 1;
-        if (CHAPTERS[i].final) this.unlockSet("gberserk");
+        if (CHAPTERS[i].final || this.data.exam) this.unlockSet("gberserk");
         for (const [id, u] of Object.entries(HERO_UNLOCKS)) if (u.act === "boss" && this.data.beaten >= u.chapter && !this.data.heroes.includes(id)) this.data.heroes.push(id);
         this.save();
         return i + 1;
@@ -358,7 +384,7 @@ export class Profile {
         const e = this.data.earned;
         const index = Math.min(CHAPTERS.length, this.data.beaten || 0);
         const goal = CHAPTERS[Math.min(index, CHAPTERS.length - 1)].goal;
-        return { index, name: CHAPTERS[Math.min(index, CHAPTERS.length - 1)].name, earned: e, goal, done: index >= CHAPTERS.length };
+        return { index, name: CHAPTERS[Math.min(index, CHAPTERS.length - 1)].name, earned: e, goal, done: !!this.data.exam || index >= CHAPTERS.length };
     }
 
     owns(heroId) {

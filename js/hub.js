@@ -9,9 +9,10 @@ import { metaApi } from "./meta-client.js";
 import { renderShift, renderPromos } from "./city.js";
 import { CityMap, runDistrict } from "./map.js";
 import { Learn } from "./learn.js";
-import { STORY_ROUTES } from "./story-routes.mjs";
+import { openPmbAnketa, formatAnketaPairs } from "./anketa.js";
 import { questList, questClaim, questClaimBonus, questReady } from "./quests.mjs";
-import { DAILY_QUESTS, CHARACTERS, SOON_HEROES, HERO_PRICES, HERO_PERKS, BOOSTS, UPGRADES, CASES, RARITY, APPEAL_PRICE, CASE_ITEM_ART, USDT_TIERS, RARITY_TITLE, CHAPTERS, LINKS, CLIENT_TYPES, HERO_SKILLS, HERO_UNLOCKS, BETA_ALL_HEROES, BETA_TEST_BUTTONS, CHAPTER_BOSSES, DAILY, SETS, NS_STORE_URL, BOOST_LIMIT, GORILLA, FIGHTERS, STORIES, CARD_SHOP, HERO_FIGHT, FIGHT } from "./config.js";
+import { achList, achReady, achClaim } from "./achievements.mjs";
+import { DAILY_QUESTS, CHARACTERS, SOON_HEROES, HERO_PRICES, HERO_PERKS, BOOSTS, UPGRADES, CASES, RARITY, APPEAL_PRICE, CASE_ITEM_ART, USDT_TIERS, RARITY_TITLE, LINKS, CLIENT_TYPES, HERO_SKILLS, HERO_UNLOCKS, BETA_ALL_HEROES, BETA_TEST_BUTTONS, CHAPTER_BOSSES, DAILY, SETS, NS_STORE_URL, BOOST_LIMIT, GORILLA, FIGHTERS, STORIES, CARD_SHOP, HERO_FIGHT, FIGHT } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const SKILL_ICONS = { turbo: "⚡", magnet: "🧲", x2: "×2", ram: "🛡", dive: "🗑" }; // значок умения на обороте карточки героя
@@ -25,8 +26,7 @@ const short = (n) => {
     return n < 1e4 ? fmt(n) : n < 1e5 ? `${d1(n / 1e3)}к` : n < 1e6 ? `${Math.floor(n / 1e3)}к` : `${d1(n / 1e6)} млн`;
 };
 // фото профиля Telegram — только https с доменов Telegram (как проверяет сервер, api/_lib/rating.mjs photoOf)
-// аватар: через наш сервер (кэш на неделю, Telegram может быть недоступен), не вышло — напрямую, потом буква. Один и тот же
-// снимок не качается заново при обновлении таблицы
+// аватар: сначала напрямую с Telegram CDN (не тратит лимит CF Worker), и только при ошибке (блок сети) — через /api/ava
 const avatars = new Map();
 function avatarImg(url) {
     let img = avatars.get(url);
@@ -34,8 +34,12 @@ function avatarImg(url) {
     if (!img) {
         img = new Image();
         img.alt = ""; img.decoding = "async"; img.referrerPolicy = "no-referrer";
-        img.onerror = () => { if (img.dataset.direct) { avatars.set(url, null); img.remove(); return; } img.dataset.direct = "1"; img.src = url; };
-        img.src = `/api/ava?u=${encodeURIComponent(url)}`;
+        img.onerror = () => {
+            if (img.dataset.proxied) { avatars.set(url, null); img.remove(); return; }
+            img.dataset.proxied = "1";
+            img.src = new URL(`api/ava?u=${encodeURIComponent(url)}`, document.baseURI).href;
+        };
+        img.src = url;
         avatars.set(url, img);
     }
     return img;
@@ -54,10 +58,13 @@ export class Hub {
         this.guide = new GorillaGuide(this);
         this.voices = new HeroVoices(this); // ГС-отзывы в карточках героев
         this.learn = new Learn(this); // «Тренажёр»: уроки и мини-игры про биржу
-        // Предзагружаем интро во время загрузочного экрана, чтобы на 100% открыть его без мигания меню
+        // Предзагружаем комикс-интро во время загрузочного экрана, чтобы на 100% открыть его без мигания меню
         if (this.shouldShowIntro()) {
-            this.introMod = import("./intro.js").then((m) => { this.showIntroFn = m.showIntro; return m; }).catch(() => null);
-            const pre = new Image(); pre.src = "img/intro/skyline.jpg";
+            this.introMod = import("./comic-intro.js").then((m) => {
+                this.showIntroFn = m.showComicIntro;
+                m.preloadComicArt?.();
+                return m;
+            }).catch(() => null);
         }
         const daily = $("daily");
         daily.addEventListener("keydown", (e) => {
@@ -65,7 +72,11 @@ export class Hub {
             e.stopPropagation();
         });
         document.addEventListener("focusin", (e) => {
-            if (!daily.hidden && !daily.contains(e.target)) $("btn-daily").focus({ preventScroll: true });
+            if (daily.hidden || daily.contains(e.target)) return;
+            // Не перехватываем фокус, если поверх открыта анкета или другая модалка
+            const pmb = document.getElementById("pmb-anketa");
+            if ((pmb && !pmb.hidden) || this.introOpen) return;
+            $("btn-daily").focus({ preventScroll: true });
         });
         for (const b of document.querySelectorAll("[data-back]")) b.onclick = () => this.back();
         $("btn-settings").onclick = () => this.tab("settings");
@@ -123,6 +134,8 @@ export class Hub {
     }
 
     back() {
+        const pmb = document.getElementById("pmb-anketa");
+        if (pmb && !pmb.hidden) return;
         if (!$("lead").hidden) { $("btn-lead-x").click(); return; }
         if (document.querySelector('.modal:not([hidden])')) return;
         if (this.learn?.playing) return this.learn.leave(); // урок или мини-игра поверх меню
@@ -146,9 +159,9 @@ export class Hub {
         if (this.current !== "run") this.tab("run");
     }
 
-    // кружок заданий в меню: сколько наград можно забрать
+    // кружок заданий в меню: сколько наград (заданий и ачивок) можно забрать
     renderTasksDot() {
-        const n = questReady(this.p.data), el = $("tasks-badge");
+        const n = questReady(this.p.data) + achReady(this.p.data), el = $("tasks-badge");
         el.hidden = !n;
         el.textContent = n;
     }
@@ -181,6 +194,45 @@ export class Hub {
         else add("idle", "Все задания дня", `Бонус ${fmt(DAILY_QUESTS.bonus)} золота`, `+${fmt(DAILY_QUESTS.bonus)}`, null);
         const left = list.filter((q) => !q.done).length;
         $("quest-left").textContent = left ? `· осталось ${left}` : "· все выполнены";
+        this.renderAchievements();
+    }
+
+    // постоянные ачивки 3D-раннера
+    renderAchievements() {
+        const box = $("ach-list");
+        if (!box) return;
+        const d = this.p.data;
+        box.innerHTML = "";
+        const items = achList(d).sort((a, b) => Number(a.claimed) - Number(b.claimed) || Number(b.done) - Number(a.done));
+        const take = (usdt) => {
+            if (!usdt) return;
+            this.p.gift(usdt);
+            this.game.audio.play("chest");
+            this.toast(`Ачивка · +${fmt(usdt)} золота`);
+            this.renderAchievements();
+            this.renderTasksDot();
+            this.render();
+        };
+        for (const a of items) {
+            const b = document.createElement("button");
+            const cls = a.claimed ? "done" : a.done ? "ready" : "idle";
+            const pct = a.claimed || a.done ? null : Math.round((a.got / a.goal) * 100);
+            b.className = `rate-task ${cls}`;
+            b.innerHTML = `<span class="rt-t"><span></span><small></small>${pct === null ? "" : `<span class="quest-bar"><i style="width:${pct}%"></i></span>`}</span><b></b>`;
+            b.querySelector(".rt-t span").textContent = a.title;
+            b.querySelector("small").textContent = a.claimed
+                ? "Ачивка получена"
+                : a.done
+                    ? `${a.desc} · награда ${fmt(a.usdt)} золота`
+                    : `${a.desc} · ${fmt(a.got)} из ${fmt(a.goal)}`;
+            b.querySelector("b").textContent = a.claimed ? "✓" : a.done ? "Забрать" : `+${fmt(a.usdt)}`;
+            if (a.done && !a.claimed) b.onclick = () => take(achClaim(d, a.id));
+            else b.disabled = true;
+            box.append(b);
+        }
+        const doneCount = items.filter((a) => a.done).length;
+        const leftEl = $("ach-left");
+        if (leftEl) leftEl.textContent = `· ${doneCount} из ${items.length}`;
     }
 
     // друзья (кто тебя позвал и кого позвал ты) для подсказки на экране итогов: один раз за сессию
@@ -209,9 +261,12 @@ export class Hub {
         $("w-cards").textContent = short(p.cards || 0); // карты от девушек на обочине (в Telegram баланс — с сервера)
         $("menu-best").textContent = short(this.game.best);
         const ch = p.chapter();
-        $("chap-name").textContent = ch.done ? "Сезон 1 пройден" : `Глава ${ch.index + 1} · ${ch.name}`;
-        $("chap-num").textContent = `${Math.min(ch.index, CHAPTERS.length)} / ${CHAPTERS.length} глав`;
-        $("chap-bar").style.width = `${Math.min(100, ch.index / CHAPTERS.length * 100)}%`;
+        const comicDone = !!(p.data.introSeen || ch.done);
+        const progress = comicDone ? 100 : 0;
+        const stage = comicDone ? "Комикс пройден · 6 кадров" : "Комикс с Пашей · 6 кадров";
+        $("chap-name").textContent = comicDone ? "3D-раннер и ачивки открыты" : stage;
+        $("chap-num").textContent = comicDone ? "6 / 6" : "0 / 6";
+        $("chap-bar").style.width = progress + "%";
         // плитки главной
         // плитка карты: в каком районе сейчас забег
         $("tile-map-sub").textContent = `Выбрано · ${runDistrict(this.game).name}`;
@@ -225,9 +280,9 @@ export class Hub {
         const hero = CHARACTERS.find((c) => c.id === this.game.heroId);
         $("tile-heroes-sub").textContent = hero?.name ?? "";
         $("tile-heroes-thumb").style.backgroundImage = hero?.portrait ? `url('${hero.portrait}')` : "none";
-        $("tile-chap-name").textContent = "Сюжет"; // «Глава N» уже на большой кнопке забега — здесь не повторяем
-        $("tile-chap-sub").textContent = ch.done ? "Все главы пройдены" : `Гл. ${ch.index + 1} · ${ch.name} · ${FIGHTERS[CHAPTERS[ch.index].boss].name}`;
-        $("tile-chap-bar").style.width = `${Math.min(100, ch.index / CHAPTERS.length * 100)}%`;
+        $("tile-chap-name").textContent = "Комикс";
+        $("tile-chap-sub").textContent = comicDone ? "Пересмотреть · 6 кадров" : "Открыть · 6 кадров";
+        $("tile-chap-bar").style.width = progress + "%";
         $("tile-earned").textContent = `${fmt(p.data.earned || 0)} золота`;
         document.querySelector(".hub").dataset.tab = this.current;
         this.updatePlay();
@@ -239,58 +294,79 @@ export class Hub {
     }
 
     shouldShowIntro() {
-        const forceIntro = /[?&]intro=1/.test(location.search) && !this.introForced;
+        const forceIntro = /[?&](intro|comic)=1/.test(location.search) && !this.introForced;
         return forceIntro || (!this.p.data.introSeen && !this.guide.done);
     }
 
-    // Вызывается в bootWatch ровно на 100% загрузки, до исчезновения #boot: интро появляется без мигания меню
+    // Вызывается в bootWatch ровно на 100% загрузки, до исчезновения #boot: с таймаутом 4с чтобы #boot не повис на плохой сети
     async startBootIntro() {
         if (this.introOpen || this.guide.active || this.game.state !== "menu") return false;
         if (!this.shouldShowIntro()) return false;
         this.introForced = true;
         if (!this.showIntroFn) {
             try {
-                const m = await (this.introMod || import("./intro.js"));
-                if (m?.showIntro) this.showIntroFn = m.showIntro;
-            } catch {}
+                const m = await Promise.race([
+                    this.introMod || import("./comic-intro.js"),
+                    new Promise((r) => setTimeout(() => r(null), 4000)),
+                ]);
+                if (m?.showComicIntro) this.showIntroFn = m.showComicIntro;
+                else return false;
+            } catch { return false; }
         }
         this.playIntro();
         return true;
     }
 
-    // Сначала интро (если ещё не запущено на 100% загрузки), затем комикс и ежедневная награда.
+    // Сначала комикс-интро (если ещё не запущено на 100% загрузки), затем ежедневная награда.
     showWelcome() {
         clearTimeout(this.welcomeTimer);
-        if (this.guide.active || this.introOpen || this.game.state !== "menu") return;
+        if (this.guide.active || this.introOpen || this.game.state !== "menu" || this.learn?.playing) return;
+        if (document.querySelector(".modal:not([hidden])") || !$("case-open").hidden) return;
         if (document.getElementById("boot")) {
             this.welcomeTimer = setTimeout(() => this.showWelcome(), 250);
             return;
         }
-        // Новый игрок сначала видит интро: заставка, экран блокировки и переписка (js/intro.js).
-        // «Начать забег» сразу запускает первую главу, «Пропустить» — обычный вход с комиксом Гориллы.
         if (this.shouldShowIntro()) { this.introForced = true; this.playIntro(); return; }
-        const after = () => this.showDaily();
-        if (this.guide.done) { after(); return; }
-        if (!this.guide.start({ onFinish: after })) this.welcomeTimer = setTimeout(() => this.showWelcome(), 300);
+        this.showDaily();
     }
 
-    playIntro() {
+    playIntro({ replay = false } = {}) {
         if (this.introOpen) return;
         this.introOpen = true;
-        const done = (how) => {
+        const done = (res) => {
+            const how = typeof res === "string" ? res : res?.how || "skip";
+            const capital = typeof res === "object" ? res?.capital || "" : "";
             this.introOpen = false;
-            this.p.data.introSeen = true;
+            const d = this.p.data;
+            const firstFinish = !d.introSeen;
+            d.introSeen = true;
+            d.phoneSceneSeen = true;
+            d.exam = true;
+            d.story = Math.max(d.story || 0, 1);
+            d.mizBeaten = true;
+            d.storyBoss = null;
+            delete d.storyRouteDraft;
             this.p.save();
-            if (how === "run" && this.game.state === "menu") { this.game.audio.unlock?.(); this.game.start(); }
-            else this.showWelcome();
+            this.render();
+            this.game.wakeLoop?.();
+            if (how === "anketa") {
+                this.tab("run");
+                openPmbAnketa(this.game, { extra: "После комикса с Пашей (Москва-Сити)", capital });
+                return;
+            }
+            if (how === "run" && this.game.state === "menu") { this.game.audio.unlock?.(); this.game.start(); if (firstFinish) setTimeout(() => this.toast("Ачивка «Знакомство с Пашей» · +300 золота в Заданиях"), 900); }
+            else if (!replay) {
+                this.showDaily();
+                if (firstFinish) setTimeout(() => this.toast("Ачивка «Знакомство с Пашей» · +300 золота в Заданиях"), 450);
+            }
         };
         if (this.showIntroFn) {
-            this.showIntroFn().catch((error) => { console.warn("Интро не запустилось", error); return "skip"; }).then(done);
+            this.showIntroFn({ replay }).catch((error) => { console.warn("Комикс не запустился", error); return "skip"; }).then(done);
             return;
         }
-        (this.introMod || import("./intro.js"))
-            .then((m) => { this.showIntroFn = m.showIntro; return m.showIntro(); })
-            .catch((error) => { console.warn("Интро не запустилось", error); return "skip"; })
+        (this.introMod || import("./comic-intro.js"))
+            .then((m) => { this.showIntroFn = m.showComicIntro; return m.showComicIntro({ replay }); })
+            .catch((error) => { console.warn("Комикс не запустился", error); return "skip"; })
             .then(done);
     }
 
@@ -362,7 +438,8 @@ export class Hub {
 
     // ---- ежедневный вход ----
     showDaily() {
-        if (this.guide.active) return;
+        if (this.guide.active || this.introOpen || this.learn?.playing) return;
+        if (document.querySelector(".modal:not([hidden])") || !$("case-open").hidden || document.getElementById("boot")) return;
         if (!this.guide.done) return this.showWelcome();
         const st = this.p.dailyState();
         const daily = $("daily"), claim = $("btn-daily");
@@ -459,57 +536,18 @@ export class Hub {
         return Promise.all(["store", "invite"].filter((kind) => tried[kind] && !ok[kind]).map((kind) => this.verifyAction(kind, true)));
     }
 
-    // «Записаться на разбор»: заявка в игре → сервер отправляет её менеджерам через бота заявок.
-    // Очки рейтинга — только когда заявка дошла (просто открыть чат с менеджером — не считается)
-    razbor(extra = "") {
-        const manager = this.managerLink(extra);
-        if (!prize.online) {
-            if (manager) tg.open(manager);
-            else this.toast("Открой игру в Telegram, чтобы отправить заявку на разбор.");
-            return;
-        }
-        const d = this.p.data, u = tg.user || {};
-        $("lead-contact").value = d.leadContact || (u.username ? `@${u.username}` : "");
-        $("lead-note").value = "";
-        $("lead-err").hidden = true;
-        $("lead").hidden = false;
-        const close = () => ($("lead").hidden = true);
-        $("btn-lead-x").onclick = close;
-        $("btn-lead-self").hidden = !manager;
-        $("btn-lead-self").onclick = manager ? () => { close(); tg.open(manager); } : null;
-        const btn = $("btn-lead");
-        btn.disabled = false;
-        btn.textContent = "Отправить заявку";
-        btn.onclick = async () => {
-            const contact = $("lead-contact").value.trim();
-            const err = (t) => { $("lead-err").textContent = t; $("lead-err").hidden = false; };
-            if (!contact) return err("Напиши, как с тобой связаться: @ник или телефон");
-            btn.disabled = true;
-            btn.textContent = "Отправляем…";
-            const ak = d.anketa || {}, ch = this.p.chapter(), weak = this.p.weakType();
-            const r = await prize.apply({
-                contact, note: [extra, $("lead-note").value.trim()].filter(Boolean).join(" "),
-                anketa: GORILLA.anketa.filter((q) => ak[q.id]).map((q) => [q.q, ak[q.id]]),
-                phrases: this.p.phrases(), code: weak ? CLIENT_TYPES[weak].tag : "",
-                progress: `${ch.done ? "сюжет пройден" : `глава ${ch.index + 1}`}, заработано ${fmt(d.earned || 0)} золота, рекорд ${fmt(this.game.best || 0)}`,
-                knowledge: this.learn.summary(),
-            });
-            btn.disabled = false;
-            btn.textContent = "Отправить заявку";
-            if (r?.status === 200) {
-                d.leadContact = contact;
-                (d.tasksDone ||= {}).razbor = 1;
-                this.p.save();
-                close();
-                this.toast(r.points ? `Заявка отправлена! +${r.points} в рейтинг` : "Заявка отправлена — менеджер напишет тебе");
-                this.game.audio.play("record");
-                if (this.current === "rating") this.showRating();
-                return;
-            }
-            if (r?.status === 429) return err("Заявка уже отправлена — менеджер скоро напишет. Повторить можно через 10 минут.");
-            if (r?.status === 503) return err(manager ? "Приём заявок временно недоступен. Можно написать менеджеру напрямую." : "Приём заявок временно недоступен. Попробуй позже.");
-            err("Не получилось отправить. Попробуй ещё раз.");
-        };
+    // «Записаться на разбор»: единая анкета предзаписи в стиле pmb-anketa.ru (отправляется через prize.apply)
+    razbor(extra = "", onComplete = null) {
+        openPmbAnketa(this.game, {
+            extra,
+            onDone: (completed) => {
+                if (completed) {
+                    this.render();
+                    if (this.current === "rating" || this.current === "tasks") this.renderRateTasks();
+                }
+                onComplete?.(completed);
+            },
+        });
     }
 
     // ---- рейтинг игроков (очки считает сервер) ----
@@ -621,21 +659,21 @@ export class Hub {
         const done = { ...(d.tasksDone || {}), invite: d.checked?.invite, store: d.checked?.store, ...Object.fromEntries(srv.map((id) => [id, 1])) }, tried = d.tried || {};
         const box = $("rate-tasks");
         box.innerHTML = "";
-        // друг и подписка — пока сервер не подтвердил: нажатие отправляет ссылку / открывает канал, а проверка — сама при возврате
+        // Единая строка анкеты предзаписи (без дубля «Разбор» + «Анкета Гориллы»)
+        const anketaDone = !!(done.razbor || done.anketa);
         const list = [
-            ["razbor", "Записаться на разбор", "Заявка менеджеру — бесплатный созвон", () => this.razbor()],
-            ["anketa", "Анкета Гориллы", "4 вопроса о тебе", () => this.game.showAnketa(GORILLA.anketa, () => this.showRating())],
-            ["invite", "Позвать друга", tried.invite ? "Ждём, когда друг откроет игру по ссылке" : "Засчитаем, когда друг зайдёт по ссылке", () => this.startAction("invite")],
-            ["store", "Подписаться на NS Store", tried.store ? "Нажми — проверим подписку" : "Канал @Nesuschiystore", () => (tried.store ? this.verifyAction("store") : this.startAction("store"))],
-        ].sort((a, b) => !!done[a[0]] - !!done[b[0]]);
+            ["razbor", "Анкета предзаписи на курс", "4 вопроса · бесплатный разбор", () => this.razbor(), anketaDone],
+            ["invite", "Позвать друга", tried.invite ? "Ждём, когда друг откроет игру по ссылке" : "Засчитаем, когда друг зайдёт по ссылке", () => this.startAction("invite"), !!done.invite],
+            ["store", "Подписаться на NS Store", tried.store ? "Нажми — проверим подписку" : "Канал @Nesuschiystore", () => (tried.store ? this.verifyAction("store") : this.startAction("store")), !!done.store],
+        ].sort((a, b) => a[4] - b[4]);
         let left = 0;
-        for (const [id, label, sub, go] of list) {
+        for (const [, label, sub, go, isDone] of list) {
             const b = document.createElement("button");
-            b.className = `rate-task${done[id] ? " done" : ""}`;
-            b.innerHTML = `<span class="rt-t"><span></span><small></small></span><b>${done[id] ? "✓" : "→"}</b>`;
+            b.className = `rate-task${isDone ? " done" : ""}`;
+            b.innerHTML = `<span class="rt-t"><span></span><small></small></span><b>${isDone ? "✓" : "→"}</b>`;
             b.querySelector(".rt-t span").textContent = label;
-            b.querySelector("small").textContent = done[id] ? "Засчитано" : sub;
-            if (done[id]) b.disabled = true;
+            b.querySelector("small").textContent = isDone ? "Засчитано" : sub;
+            if (isDone) b.disabled = true;
             else { left++; b.onclick = () => { go(); setTimeout(() => this.renderRateTasks(), 300); }; }
             box.append(b);
         }
@@ -648,53 +686,36 @@ export class Hub {
         const phrases = this.p.phrases(), weak = this.p.weakType();
         // анкета Гориллы (доход, опыт, капитал, цель) уходит менеджеру вместе с заявкой
         const ak = this.p.data.anketa || {};
-        const anketa = Object.keys(ak).length ? ` Анкета: ${GORILLA.anketa.filter((q) => ak[q.id]).map((q) => `${q.q} ${ak[q.id]}`).join("; ")}.` : "";
+        const pairs = formatAnketaPairs(ak);
+        const anketa = pairs.length ? ` Анкета: ${pairs.map(([q, a]) => `${q}: ${a}`).join("; ")}.` : "";
         const text = `Привет! Я из игры «Покоритель Московской Биржи».${extra ? ` ${extra}` : ""}${phrases.length ? ` Мои кодовые фразы: ${phrases.join(", ")}.` : ""}${weak ? ` Код: ${CLIENT_TYPES[weak].tag}` : ""}${anketa}`;
         return `${LINKS.manager}?text=${encodeURIComponent(text)}`;
     }
 
-    // ---- главы: пройденные, текущая (прогресс), закрытые ----
     renderChapters() {
-        const ch = this.p.chapter();
-        $("chapter-list").innerHTML = CHAPTERS.map((c, i) => {
-            const st = i < ch.index ? "done" : i === ch.index ? "now" : "locked";
-            const story = STORIES.find(s => s.chapter === i + 1);
-            const sceneReady = st === "now" && this.p.data.storyBoss === story.id;
-            const scene = STORY_ROUTES[story.id];
-            const ending = this.p.data.storyRoutes?.[story.id];
-            const path = scene.routes.find(r => r.id === ending?.route);
-            const decision = path?.choices.find(c => c.id === ending.outcome && c.success);
-            const answered = this.game.charges(story), total = story.questions.length;
-            const tag = st === "done" ? "Пройдена" : st === "now" ? "Сейчас" : "Закрыта";
-            const line = st === "done" ? (decision ? `Твой путь · ${path.label}. ${decision.outcome}` : "Глава завершена")
-                : sceneReady ? "Встреча сохранена. Можно сразу продолжить сцену."
-                : st === "now" ? `Верные ответы · ${answered} из ${total}`
-                : `Откроется после главы «${CHAPTERS[i - 1].name}»`;
-            const phrase = st === "done" ? `<p class="ch-phrase">Кодовая фраза <b>${c.phrase}</b></p>` : "";
-            return `<div class="card chapter st-${st}">
-                <span class="ch-n">${String(i + 1).padStart(2, "0")}</span>
-                <div class="card-main"><span class="card-tag${st === "now" ? " on" : ""}">${tag}</span><h3>${c.name}</h3><p>${line}</p>
-                <p class="ch-place">${c.place} · ${scene.title}</p>${phrase}
-                ${st === "now" ? `<div class="bar" aria-hidden="true"><i style="width:${answered / total * 100}%"></i></div><button class="btn-small" id="chapter-play"${this.game.heroLoading ? " disabled" : ""}>${sceneReady ? "Продолжить сцену" : "Начать забег"}</button>` : ""}</div></div>`;
-        }).join("") + (this.p.phrases().length ? `<div class="card card-note"><div class="card-main"><h3>Кодовые фразы</h3>
-            <p>Заработанные фразы добавятся в твою заявку на разбор.</p><button class="btn-small" id="btn-manager">Записаться на разбор</button></div></div>` : "") + (ch.done ? `<div class="card card-note"><div class="card-main"><h3>Сезон 1 пройден</h3><p>Теперь можно выбрать район на карте и начать забег на рекорд.</p>
-            <p id="chapter-place-status" role="status"></p><button class="btn-small" id="chapter-place-btn" hidden>Проверить место</button></div></div>` : "");
-        if (ch.done) {
-            $("chapter-place-btn").onclick = () => this.game.checkPrizePlace();
-            this.game.renderPrizePlace();
-        } else if (prize.online && Object.values(this.p.data.bossSync || {}).some(step => step.won && !step.rewardAck)) {
-            const note = document.createElement("div");
-            note.className = "card card-note";
-            note.innerHTML = '<div class="card-main"><h3>Награда за главу</h3><p>Золото поступит, когда сервер подтвердит прохождение.</p><button class="btn-small" id="chapter-reward-btn">Проверить награду</button></div>';
-            $("chapter-list").prepend(note);
-            const retry = $("chapter-reward-btn");
-            retry.disabled = !!this.game.bossDelivery;
-            retry.onclick = () => { retry.disabled = true; this.game.syncBossRewards(); };
-        }
-        const play = $("chapter-play");
-        if (play) play.onclick = () => { this.tab("run"); this.game.start(); };
-        const mb = $("btn-manager");
-        if (mb) mb.onclick = () => this.razbor();
+        const d = this.p.data;
+        const done = !!(d.introSeen || d.exam);
+        $("chapter-list").innerHTML = `<article class="air-story is-comic">
+            <img src="img/comic/moscowcity.jpg" alt="Комикс с Павлом Инаковым и Спиди">
+            <div>
+                <h3>${done ? "Комикс пройден · 6 кадров" : "Комикс с Пашей · 6 кадров"}</h3>
+                <p>Разбор скама, объяснение арбитража на пирожках, проверка обвала −8%, 3 кита ПМБ и реальная сделка +57 000 ₽. После комикса — чистый 3D-раннер, задания и ачивки.</p>
+            </div>
+            <button type="button" class="btn btn-main" id="chapter-play">${done ? "Пересмотреть комикс с Пашей" : "Открыть комикс с Пашей"}</button>
+            <button type="button" class="btn" id="chapter-scanner" ${this.game.heroLoading ? "disabled" : ""}>Бонус · 3D-Сканер Павла</button>
+        </article>`;
+        $("chapter-play").onclick = () => this.playIntro({ replay: true });
+        $("chapter-scanner").onclick = () => {
+            if (this.game.heroLoading || this.game.state !== "menu") return;
+            this.tab("run");
+            this.game.startScannerPreview();
+        };
+        const form = document.createElement("button");
+        form.id = "btn-manager";
+        form.className = "btn";
+        form.textContent = this.meta?.leadPaid ? "Изменить анкету" : "Анкета курса · +2 500 NSS";
+        form.onclick = () => this.razbor();
+        $("chapter-list").append(form);
     }
 
     // ---- герои: карусель ----
@@ -899,7 +920,7 @@ export class Hub {
         const later = c.free && !this.game.storyDone;
         const inDubai = this.game.heroLocation(c.id) === "vietnam";
         const text = c.soon ? "Появится в следующих главах" : st === "locked" ? `${c.locked}. Сыграть за него нельзя`
-            : c.free ? `${later ? "После финала трёх глав" : "После выбора героя"} — забег на рекорд${inDubai ? " в Дубае" : ""}.` : "";
+            : c.free ? `${later ? "После эфира с Павлом" : "После выбора героя"} — забег на рекорд${inDubai ? " в Дубае" : ""}.` : "";
         const receipt = this.boughtHero === c.id;
         const trial = this.p.trialHero() === c.id ? Math.ceil((this.p.data.trial.until - Date.now()) / 36e5) : 0;
         box.innerHTML = `<p class="label">${trial ? `На пробу · ещё ${trial} ч` : on ? "В забеге" : st === "play" ? "В команде" : st === "buy" ? (u?.act === "cards" ? "Эксклюзив" : "Открывается действием") : st === "locked" ? "На связи" : "Скоро"}</p>
@@ -957,15 +978,16 @@ export class Hub {
             if (u.act === "all") b.textContent = "Выполни всё из списка";
             b.onclick = () => {
                 if (kind) return tried ? this.verifyAction(kind) : this.startAction(kind);
-                if (u.act === "razbor") this.razbor();
-                // разбор: заявку подтверждает доставка менеджерам (leads.mjs) — героя открываем после отправки формы
-                setTimeout(() => {
-                    if (!this.p.unlockHero(c.id)) return;
-                    this.game.audio.play("buy");
-                    this.toast(`${c.name} в команде!`);
-                    this.game.selectHero(c.id);
-                    this.render();
-                }, 800);
+                if (u.act === "razbor") {
+                    // Открываем героя ТОЛЬКО после реальной отправки анкеты (completed === true)
+                    this.razbor("", (completed) => {
+                        if (!completed || !this.p.owns(c.id)) return;
+                        this.game.audio.play("buy");
+                        this.toast(`${c.name} в команде!`);
+                        this.game.selectHero(c.id);
+                        this.render();
+                    });
+                }
             };
             if (tried) { // ещё раз: открыть канал / поделиться ссылкой
                 const again = document.createElement("button");
@@ -1026,9 +1048,9 @@ export class Hub {
             if (story) story.disabled = btn.disabled;
         }
         const st = this.game.story;
-        $("play-label").textContent = this.game.heroLoading ? "Загрузка…" : !st ? "Забег на рекорд" : this.p.data.storyBoss === st.id ? "Продолжить сцену" : "Начать забег";
+        $("play-label").textContent = this.game.heroLoading ? "Загрузка…" : !st ? "Начать забег" : this.p.data.storyBoss === st.id || this.p.data.story > 0 ? "Продолжить сюжет" : "Начать забег";
         const hero = CHARACTERS.find(c => c.id === this.game.heroId)?.name ?? "";
-        $("play-hero").textContent = st ? `Глава ${st.id} · ${hero}` : `${hero} · ${runDistrict(this.game).name}`;
+        $("play-hero").textContent = `${hero} · ${runDistrict(this.game).name}`;
     }
 
     toast(text) {
@@ -1133,7 +1155,7 @@ export class Hub {
         this.shopWarn(box, "Наборы — игровые", "Только для игры: открываются за игровую валюту и действия в игре, а не за настоящие деньги. Настоящий набор можно купить в @Nesuschiystore — кнопка <b>«Заказать настоящий набор»</b>.");
         const n = document.createElement("div");
         n.className = "card card-note";
-        n.innerHTML = `<div class="card-main"><h3>Как открыть набор</h3><p>У каждого набора своё условие. Например, «Гормональный Берсерк» дают за завершение эфира в третьей главе.</p></div>`;
+        n.innerHTML = `<div class="card-main"><h3>Как открыть набор</h3><p>У каждого набора своё условие. Например, «Гормональный Берсерк» дают за завершение эфира с Павлом.</p></div>`;
         box.append(n);
         for (const st of SETS) {
             const owned = this.p.hasSet(st.id);
@@ -1238,9 +1260,18 @@ export class Hub {
     // ---- кейсы ----
     // состояние с сервера: шкала удачи, NSS, смена
     async loadMeta() {
+        const previous = this.meta;
         const r = await metaApi.state();
-        if (r?.status !== 200) return;
+        if (r?.status !== 200 || previous !== this.meta) return;
         this.meta = r;
+        if (r.leadPaid) {
+            const done = this.p.data.tasksDone ||= {};
+            if (!done.razbor || !done.anketa) {
+                done.razbor = done.anketa = 1;
+                this.p.save();
+            }
+            this.p.unlockHero("pavel");
+        }
         this.render();
     }
 

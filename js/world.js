@@ -451,8 +451,9 @@ export function buildEnvironment(renderer, colors = SKY.env) {
     env.add(sky);
     const warm = new THREE.MeshBasicMaterial({ color: 0xffb060 });
     const red = new THREE.MeshBasicMaterial({ color: 0xff2030 });
+    const winGeo = new THREE.PlaneGeometry(1.2, 1.6);
     for (let i = 0; i < 120; i++) {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.6), Math.random() < 0.15 ? red : warm);
+        const m = new THREE.Mesh(winGeo, Math.random() < 0.15 ? red : warm);
         const a = rnd(0, Math.PI * 2), y = rnd(2, 18);
         m.position.set(Math.cos(a) * 30, y, Math.sin(a) * 30);
         m.lookAt(0, y, 0);
@@ -461,6 +462,12 @@ export function buildEnvironment(renderer, colors = SKY.env) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const tex = pmrem.fromScene(env, 0.02).texture;
     pmrem.dispose();
+    sky.geometry.dispose();
+    sky.material.map?.dispose();
+    sky.material.dispose();
+    winGeo.dispose();
+    warm.dispose();
+    red.dispose();
     return tex;
 }
 

@@ -36,7 +36,7 @@ export const prize = {
     // карты из кейса: openId — один раз, сколько и как часто — проверяет сервер
     caseCard(caseId, openId, n) { return tg.initData ? post({ action: "casecard", caseId, openId, n }) : Promise.resolve(null); },
     // кейсы, NSS и «Ночная смена» (api/_lib/meta.mjs): приз, шкалу удачи и баланс NSS решает сервер
-    meta() { return tg.initData ? post({ action: "meta" }) : Promise.resolve(null); },
+    meta() { return tg.initData ? post({ action: "meta" }, true) : Promise.resolve(null); },
     caseOpen(caseId, openId) { return tg.initData ? post({ action: "caseopen", caseId, openId }) : Promise.resolve(null); },
     promoBuy(promo) { return tg.initData ? post({ action: "promobuy", promo }) : Promise.resolve(null); },
     shift(hero) { return tg.initData ? post({ action: "shift", hero }) : Promise.resolve(null); },
@@ -49,7 +49,7 @@ export const prize = {
     // результат забега в рейтинг: runId — от cardRun (сервер засёк старт), метры и USDT; очки и проверку считает сервер
     runScore(runId, distance, usdt, hero) { return tg.initData && runId ? post({ action: "runscore", runId, hero, distance: Math.floor(distance), usdt: Math.floor(usdt) }) : Promise.resolve(null); },
     // заявка на разбор: сервер отправляет её менеджерам; очки за «разбор» — только после доставки
-    apply(lead) { return tg.initData ? post({ action: "apply", ...lead }) : Promise.resolve({ status: 0, error: "no_telegram" }); },
+    apply(lead) { return tg.initData ? post({ action: "apply", ...lead }, true) : Promise.resolve({ status: 0, error: "no_telegram" }); },
     claim() { return tg.initData ? post({ action: "claim" }, true) : Promise.resolve({ status: 401, error: "no_telegram" }); },
     // проверка действий: подписан ли на канал (спрашивает бот) и сколько друзей пришло по личной ссылке (+ сама ссылка)
     subcheck() { return tg.initData ? post({ action: "subcheck" }) : Promise.resolve({ status: 0, error: "no_telegram" }); },

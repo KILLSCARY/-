@@ -323,8 +323,22 @@ export function attachModel(rat, gltf, cfg) {
     });
 
     const { rig, blob } = rat.userData;
+    if (rat.userData.mixer && rat.userData.modelRoot) {
+        try { rat.userData.mixer.stopAllAction(); rat.userData.mixer.uncacheRoot(rat.userData.modelRoot); } catch {}
+    }
+    if (!rat.userData.isModel) {
+        // Освобождаем примитивы стартового крыса один раз при первой замене на GLB
+        rig.traverse((o) => {
+            if (o.geometry) o.geometry.dispose?.();
+            for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+                m.map?.dispose?.();
+                m.dispose?.();
+            }
+        });
+    }
     rig.clear();
     rig.add(model);
+    rat.userData.modelRoot = model;
 
     // clips: поза → имя клипа; timing: во сколько раз ускорить клип, чтобы он уложился в прыжок/подкат
     const mixer = new THREE.AnimationMixer(model);

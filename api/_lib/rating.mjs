@@ -63,7 +63,7 @@ async function friendRows(store, id) {
     return visibleRows(rows.sort((a, b) => b.score - a.score), 31);
 }
 
-export async function handleRating(action, body, who, { store, now }) {
+export async function handleRating(action, body, who, { store, now, lbTopOf }) {
     if (action === "runscore") return runScore(body, who, { store, now });
     if (action === "task") {
         const id = String(body.task || "");
@@ -74,9 +74,10 @@ export async function handleRating(action, body, who, { store, now }) {
         return { status: 200, json: { ok: true, task: id, fresh, points: 0 } };
     }
     if (action === "top") {
-        const n = Math.min(100, Math.max(5, Number(body.n) || 50));
+        const n = Math.min(100, Math.max(5, Math.floor(Number(body.n)) || 50));
         await store.lbName?.(who.id, nameOf(who.user), photoOf(who.user)); // имя и фото могли поменять в Telegram
-        const [all, me, done] = await Promise.all([store.lbTop(n + HIDDEN_NAMES.length), store.lbMe(who.id), store.tasksDone ? store.tasksDone(who.id) : []]);
+        const readTop = lbTopOf ? () => lbTopOf(store, n + HIDDEN_NAMES.length) : () => store.lbTop(n + HIDDEN_NAMES.length);
+        const [all, me, done] = await Promise.all([readTop(), store.lbMe(who.id), store.tasksDone ? store.tasksDone(who.id) : []]);
         const top = visibleRows(all, n);
         return { status: 200, json: { top, friends: await friendRows(store, who.id), me: { id: who.id, ...me, done: done.filter((t) => t in RATING.tasks) }, rules: { kind: "run" } } };
     }

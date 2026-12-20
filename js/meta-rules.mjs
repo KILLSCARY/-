@@ -25,7 +25,7 @@ export const CASE_DROPS = {
 };
 
 export const META = {
-    bonus: { story: 2500, lead: 100, friendRun: 50, friendRunM: 1000, friendMax: 20 }, // заявка — один раз; за друга — один раз на друга и не больше friendMax друзей
+    bonus: { lead: 2500, friendRun: 50, friendRunM: 1000, friendMax: 20 },
     race: { top: 10, off: 10 },  // гонка недели: первые 10 по NSS из забегов и смены получают код на 10% на БАДы
     weeklyLimit: 3,              // Кейс недели — столько раз в неделю: в нём NSS, а цену в USDT сервер не видит
     paidDaily: 30,             // платных открытий в сутки: цену в USDT сервер не видит (кошелёк на клиенте), это его предел
@@ -44,7 +44,7 @@ export const META = {
 export const emptyMeta = () => ({ pity: {}, nss: 0, day: { d: "", n: 0 }, shift: { at: 0, lvl: 0 }, notify: true, last: null, promos: [], earnDay: { d: "", n: 0 }, bossDay: { d: "", n: 0, run: "" }, lastRun: { id: "", n: 0 }, once: {}, weekly: { w: -1, n: 0 } });
 
 // что видит клиент
-export const metaView = (s, now) => ({ nss: s.nss, earnDay: { ...s.earnDay }, pity: s.pity, notify: s.notify, promos: s.promos.map((p) => (p.race || !META.promosOpen ? { ...p, code: "NSS-******" } : p)) /* скрытый код в телефон не уходит */, weekly: s.weekly.w === weekOf(now) ? s.weekly.n : 0, shift: { at: s.shift.at, lvl: s.shift.lvl || 0, fill: shiftFill(s, now) } });
+export const metaView = (s, now) => ({ nss: s.nss, leadPaid: !!s.once?.anketa, earnDay: { ...s.earnDay }, pity: s.pity, notify: s.notify, promos: s.promos.map((p) => (p.race || !META.promosOpen ? { ...p, code: "NSS-******" } : p)) /* скрытый код в телефон не уходит */, weekly: s.weekly.w === weekOf(now) ? s.weekly.n : 0, shift: { at: s.shift.at, lvl: s.shift.lvl || 0, fill: shiftFill(s, now) } });
 export const shiftLevel = (lvl) => META.shift.levels[lvl || 0];
 // неделя гонки и Кейса недели: с понедельника по воскресенье по Москве
 const MSK = 3 * 3600 * 1000, WEEK = 7 * 864e5;
@@ -177,17 +177,24 @@ export function racePromo(state, { now, rng, place }) {
     return { ok: true, result: { promo } };
 }
 
-// бонус за шаг, один раз на ключ
+// бонус за шаг, один раз на ключ (noop: true — в Redis не перезаписываем)
 export function awardOnce(state, key, n) {
-    if (state.once[key]) return { ok: true, result: { nss: 0 } };
+    if (state.once[key]) return { ok: true, noop: true, result: { nss: 0 } };
     state.once[key] = 1;
     state.nss += n;
     return { ok: true, result: { nss: n } };
 }
 
+// Старая заявка приносила 100 NSS. Учитываем их и после траты баланса.
+export function awardAnketa(state) {
+    const alreadyGranted = state.once.lead ? 100 : 0;
+    return awardOnce(state, "anketa", META.bonus.lead - alreadyGranted);
+}
+
 // бонус за приглашённого друга: один раз на друга и не больше friendMax, чтобы не фармили фейковыми аккаунтами
 export function awardFriend(state, friendId) {
+    if (state.once[`friendRun:${friendId}`]) return { ok: true, noop: true, result: { nss: 0 } };
     const n = Object.keys(state.once).filter((k) => k.startsWith("friendRun:")).length;
-    if (n >= META.bonus.friendMax) return { ok: true, result: { nss: 0 } };
+    if (n >= META.bonus.friendMax) return { ok: true, noop: true, result: { nss: 0 } };
     return awardOnce(state, `friendRun:${friendId}`, META.bonus.friendRun);
 }

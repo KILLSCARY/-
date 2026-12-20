@@ -5,6 +5,7 @@ import { LEARN } from "./config.js";
 import { prize } from "./prize.js";
 import { deckScreen, drawCartridge, pixelArt } from "./cartridge-art.js";
 import { GAMES } from "./minigames.js";
+import { openPmbAnketa } from "./anketa.js";
 import { tg } from "./tg.js";
 
 const $ = (id) => document.getElementById(id);
@@ -78,6 +79,8 @@ export class Learn {
             else this.showCartridge(this.nextPlayable(), true);
         };
         $("lp-close").onclick = () => this.leave();
+        const anketaBtn = $("learn-anketa");
+        if (anketaBtn) anketaBtn.onclick = () => openPmbAnketa(this.hub.game, { extra: "Из тренажёра биржи" });
     }
 
     get d() { return (this.p.data.learn ||= { done: {}, mistakes: {}, time: 0 }); }
@@ -98,7 +101,7 @@ export class Learn {
     // плитка в меню: звание и сколько пройдено
     renderTile() {
         const n = this.count(), all = LEARN.steps.length;
-        $("tile-learn-sub").innerHTML = n ? `<em>${this.rank().name}</em>${n === all ? "готово ✓" : "продолжить →"}` : "Первый урок — что такое актив";
+        $("tile-learn-sub").innerHTML = n ? `<em>${this.rank().name}</em>${n === all ? "готово ✓" : "продолжить →"}` : "Основы, арбитраж MOEX↔Forex, сканер";
         const ring = $("tile-learn-ring");
         ring.style.setProperty("--p", `${(n / all) * 100}%`);
         ring.classList.toggle("full", n === all);
@@ -112,13 +115,20 @@ export class Learn {
         $("learn-rank").textContent = r.name;
         $("learn-count").textContent = `${this.count()} из ${LEARN.steps.length} пройдено`;
         $("learn-next-rank").textContent = !next ? "Высшее звание." : next.exam && this.isDone(next.after)
-            ? `Для звания «${next.name}» заверши эфир с Павлом в третьей главе.`
+            ? `Для звания «${next.name}» заверши эфир с Павлом.`
             : `Дальше — «${next.name}»: пройди ${NAMES[next.after].replace(/^игра/, "игру")}.`;
         $("learn-note").textContent = LEARN.note;
         $("learn-meter").max = LEARN.steps.length;
         $("learn-meter").value = this.count();
         if (this.selected == null) this.selected = this.nextPlayable();
         this.showCartridge(this.selected);
+        const anketaBtn = $("learn-anketa");
+        if (anketaBtn) {
+            anketaBtn.hidden = false;
+            anketaBtn.textContent = this.hub.meta?.leadPaid
+                ? "Открыть анкету курса"
+                : "Хочу на обучение к Паше и Спиди · +2 500 NSS";
+        }
         if (!this.d.opened) { this.d.opened = Date.now(); this.p.save(); this.event("open"); }
     }
 
@@ -210,15 +220,15 @@ export class Learn {
                 <h2>${s.title}</h2><p class="lesson-intro">${s.text}</p>
                 <section class="lesson-machine" aria-labelledby="lesson-prompt">
                     <h3 class="lcd-meta" id="lesson-prompt">${s.prompt}</h3>
+                    <div class="lesson-tabs" role="group" aria-label="Сравни варианты">
+                        ${s.choices.map((choice, j) => `<button type="button" class="lesson-tab" data-choice="${j}">${choice.label}</button>`).join("")}
+                    </div>
                     <div class="lesson-output" aria-live="polite" aria-atomic="true">
                         <div class="lesson-readout">${pixelArt}<div><span data-name></span><b></b></div></div>
                         <p></p>
                     </div>
                 </section>`) + `
                 <div class="deck-controls lesson-controls">
-                    <div class="deck-browse"><span>Листать примеры</span><div class="deck-arrows" role="group" aria-label="Выбор примера">
-                        ${s.choices.map((choice, j) => `<button type="button" data-choice="${j}" aria-label="${choice.label}" title="${choice.label}">${j === 0 ? "◀" : "▶"}</button>`).join("")}
-                    </div></div>
                     <button type="button" class="deck-start lesson-next">${last ? "Завершить" : "К вопросу"}</button>
                 </div>`;
             const output = card.querySelector(".lesson-output");
@@ -360,7 +370,7 @@ export class Learn {
         }
     }
 
-    // «Урок за минуту» на экране после забега: следующий непройденный урок — коротко и кнопка «Пройти»;
+    // «Урок за минуту» на экране после забега: следующий непройденный урок — компактная строка с наградой и кнопкой;
     // всё пройдено — повторение: вопрос из случайного урока прямо на карточке
     overCard(el) {
         if (!el) return;
@@ -368,16 +378,33 @@ export class Learn {
         const s = LEARN.steps[i];
         if (s) {
             const first = s.screens?.[0];
-            el.innerHTML = `<span class="label">Урок за минуту</span><b>${s.title}</b><p>${first ? first.title : s.sub}</p>`
-                + `<button class="btn-small">${s.kind === "game" ? "Сыграть" : "Пройти"} · +${fmt(s.reward)} золота</button>`;
-            el.querySelector("button").onclick = async () => {
+            const sub = first ? first.title : s.sub;
+            const cta = s.kind === "game" ? "Сыграть" : "Пройти";
+            el.classList.remove("ol-quiz");
+            el.innerHTML = `<div class="ol-top">
+                    <span class="ol-kicker">Урок за минуту</span>
+                    <span class="ol-reward"><svg class="ico-usdt" aria-hidden="true"><use href="#ico-usdt"/></svg>+${fmt(s.reward)}</span>
+                </div>
+                <div class="ol-main">
+                    <div class="ol-copy"><b>${s.title}</b><p>${sub}</p></div>
+                    <button class="ol-go" type="button"><span>${cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+                </div>`;
+            const openLesson = async () => {
                 await this.hub.game.toMenu();
                 this.hub.tab("learn");
                 this.start(s);
             };
+            el.querySelector(".ol-go").onclick = (e) => { e.stopPropagation(); openLesson(); };
+            el.onclick = openLesson;
         } else {
             const pool = LEARN.steps.filter((x) => x.kind === "lesson"), l = pool[Math.floor(Math.random() * pool.length)], q = l.screens.find((x) => x.q);
-            el.innerHTML = `<span class="label">Повторим за минуту · ${l.title}</span><p>${q.situation}</p><b>${q.q}</b><div class="ol-a">${shuffle(q.a).map((a) => `<button class="btn-small" data-ok="${a === q.a[0]}">${a}</button>`).join("")}</div><p class="ol-fb" hidden></p>`;
+            el.classList.add("ol-quiz");
+            el.onclick = null;
+            el.innerHTML = `<div class="ol-top"><span class="ol-kicker">Повторим за минуту · ${l.title}</span></div>
+                <p class="ol-sit">${q.situation}</p>
+                <b class="ol-q">${q.q}</b>
+                <div class="ol-a">${shuffle(q.a).map((a) => `<button class="ol-opt" type="button" data-ok="${a === q.a[0]}">${a}</button>`).join("")}</div>
+                <p class="ol-fb" hidden></p>`;
             for (const b of el.querySelectorAll("[data-ok]")) b.onclick = () => {
                 const ok = b.dataset.ok === "true", fb = el.querySelector(".ol-fb");
                 this.fx.sound(ok ? "coin" : "hit"); this.fx.haptic(ok ? "success" : "error");

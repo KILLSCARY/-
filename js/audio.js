@@ -16,13 +16,14 @@ export class Audio {
         this.players = {}; // плейлист (menu / run) → { el, gain, index }
     }
 
-    // жужжание мух вокруг Никиты: тихий синтез, волнами то ближе, то дальше
+    // жужжание мух вокруг Никиты: тихий синтез, волнами то ближе, то дальше; при выключении останавливаем осцилляторы
     buzz(on) {
         const want = !!(on && this.ctx && this.enabled && this.sfxOn);
         if (want === !!this.buzzOn) return;
         this.buzzOn = want;
         if (!this.ctx) return;
-        if (!this.buzzAmp) {
+        clearTimeout(this.buzzStopT);
+        if (want && !this.buzzAmp) {
             const c = this.ctx, osc = c.createOscillator(), osc2 = c.createOscillator(), band = c.createBiquadFilter(), wave = c.createOscillator(), depth = c.createGain(), level = c.createGain();
             osc.type = osc2.type = "sawtooth";
             osc.frequency.value = 178; osc2.frequency.value = 187;
@@ -35,8 +36,19 @@ export class Audio {
             osc.connect(band); osc2.connect(band);
             band.connect(level).connect(this.buzzAmp).connect(this.master);
             osc.start(); osc2.start(); wave.start();
+            this.buzzNodes = [osc, osc2, wave, band, depth, level, this.buzzAmp];
         }
-        this.buzzAmp.gain.setTargetAtTime(want ? 1 : 0, this.ctx.currentTime, 0.2);
+        if (this.buzzAmp) {
+            this.buzzAmp.gain.setTargetAtTime(want ? 1 : 0, this.ctx.currentTime, 0.18);
+            if (!want) {
+                this.buzzStopT = setTimeout(() => {
+                    if (this.buzzOn || !this.buzzNodes) return;
+                    for (const node of this.buzzNodes) { try { node.stop?.(); } catch {} try { node.disconnect?.(); } catch {} }
+                    this.buzzNodes = null;
+                    this.buzzAmp = null;
+                }, 700);
+            }
+        }
     }
 
     // браузеры дают включить звук только по клику
@@ -60,7 +72,8 @@ export class Audio {
         for (const [list, all] of Object.entries(SOUNDS.music)) {
             const urls = list === "run" && this.runUrls ? this.runUrls : all; // свой трек героя (setRunTracks до первого касания)
             const el = new window.Audio();
-            el.preload = "auto";
+            // Беговой трек не качаем заранее в меню/интро (экономит 2.8 МБ на холостом входе)
+            el.preload = list === "run" ? "none" : "auto";
             el.src = urls[0];
             const gain = this.ctx.createGain();
             gain.gain.value = 0;
@@ -76,8 +89,20 @@ export class Audio {
             out.connect(this.master);
             const p = { el, gain, index: 0, urls };
             el.addEventListener("ended", () => this.nextTrack(p));
-            // трека героя ещё нет на сервере (или не открылся) — играем запасной, а не тишину
-            if (list === "run") el.addEventListener("error", () => { const f = this.runFallback; if (f && p.urls !== f.urls) { this.runFallback = null; this.setRunTracks(f.urls, f.gain); } });
+            // Если трек (.aac и т.п.) не открылся — пробуем следующий в списке или запасной трек района
+            if (list === "run") el.addEventListener("error", () => {
+                if (p.index + 1 < p.urls.length) {
+                    p.index++;
+                    p.el.src = p.urls[p.index];
+                    this.syncTrack();
+                    return;
+                }
+                const f = this.runFallback;
+                if (f && p.urls.join("|") !== f.urls.join("|")) {
+                    this.runFallback = null;
+                    this.setRunTracks(f.urls, f.gain);
+                }
+            });
             this.players[list] = p;
         }
 
@@ -94,6 +119,7 @@ export class Audio {
         // Пока свёрнуто, звуки не запускаются (иначе копятся и при возврате играют все разом), а при возврате
         // громкость плавно нарастает, а не бьёт по ушам
         document.addEventListener("visibilitychange", () => {
+            if (!this.ctx || !this.master) return;
             const g = this.master.gain, now = this.ctx.currentTime;
             if (document.hidden) {
                 g.cancelScheduledValues(now);
@@ -110,7 +136,7 @@ export class Audio {
 
     // после сворачивания — плавно вернуть громкость (один раз, когда звук снова идёт)
     fadeIn() {
-        if (!this.muted || this.ctx.state !== "running") return;
+        if (!this.ctx || !this.muted || this.ctx.state !== "running") return;
         this.muted = false;
         const g = this.master.gain, t = this.ctx.currentTime;
         g.cancelScheduledValues(t);
@@ -131,8 +157,11 @@ export class Audio {
         this.mode = mode;
         if (!this.ctx) return;
         const list = this.listFor(mode);
-        // новый забег — трек забега с начала
-        if (list === "run" && this.listFor(prev) !== "run") this.players.run.el.currentTime = 0;
+        // новый забег — трек забега с начала (только если метаданные уже готовы, иначе в ADTS ловится ERR_ABORTED)
+        const runEl = this.players.run?.el;
+        if (list === "run" && this.listFor(prev) !== "run" && runEl && runEl.readyState >= 1 && runEl.currentTime > 0.1) {
+            try { runEl.currentTime = 0; } catch {}
+        }
         this.musicGains(0.3);
         this.syncTrack();
         this.syncAmbience();
@@ -163,7 +192,7 @@ export class Audio {
         this.runFallback = fallback;
         if (this.runGain !== gain) { this.runGain = gain; this.music(this.mode); }
         const p = this.players.run;
-        if (!p || p.urls === urls) return;
+        if (!p || p.urls.join("|") === urls.join("|")) return;
         p.urls = urls;
         p.index = 0;
         p.el.src = urls[0];
@@ -196,20 +225,26 @@ export class Audio {
     // хотя звуки (Web Audio) играли. Касание — разрешённый момент: запускаем ещё раз
     kick() {
         if (!this.ctx || document.hidden) return;
-        // открыл ссылку (NS Store, канал) и вернулся: iPhone не даёт возобновить звук без касания — resume() при возврате
-        // не срабатывал, и громкость, сброшенная в 0 при уходе, так и оставалась нулём: музыка молчала при включённой настройке
+        // iOS может перевести AudioContext в "suspended" или "interrupted" — возобновляем на следующем касании
         if (this.ctx.state !== "running") this.ctx.resume()?.then(() => this.fadeIn()).catch(() => {});
         else this.fadeIn();
-        if (this.enabled && this.mode !== "off") for (const p of Object.values(this.players)) if (p.el.paused) p.el.play().catch(() => {});
+        const activeList = this.listFor(this.mode);
+        const p = activeList && this.players[activeList];
+        if (this.enabled && this.musicOn && p && p.el.paused) p.el.play().catch(() => {});
     }
 
-    // оба плеера крутятся всегда, слышно только нужный (громкость в music()): iOS не даст
-    // запустить второй трек позже, не по нажатию — поэтому оба стартуют с первого касания
+    // Играет только активный плеер; неактивный ставим на паузу после затухания, чтобы не декодировать два потока сразу
     syncTrack() {
-        const on = this.enabled && this.mode !== "off" && !document.hidden;
-        for (const p of Object.values(this.players)) {
-            if (on && p.el.paused) p.el.play().catch(() => {});
-            else if (!on && !p.el.paused) p.el.pause();
+        const on = this.enabled && this.musicOn && this.mode !== "off" && !document.hidden;
+        const activeList = on ? this.listFor(this.mode) : null;
+        clearTimeout(this.pauseIdleT);
+        for (const [name, p] of Object.entries(this.players)) {
+            if (name === activeList) {
+                if (p.el.paused) p.el.play().catch(() => {});
+            } else if (!p.el.paused) {
+                if (!on) p.el.pause();
+                else this.pauseIdleT = setTimeout(() => { if (this.listFor(this.mode) !== name) p.el.pause(); }, 1050);
+            }
         }
     }
 

@@ -29,7 +29,19 @@ export function oggDuration(bytes) {
     return Math.max(0, Number(view.getBigUint64(last + 6, true)) - skip) / 48000;
 }
 
-export const voiceFor = (hero) => VOICE_REVIEWS.find((v) => v.hero === hero);
+const canPlayOgg = (() => {
+    try {
+        const a = typeof Audio !== "undefined" ? new Audio() : null;
+        return Boolean(a && a.canPlayType && a.canPlayType('audio/ogg; codecs="opus"'));
+    } catch { return false; }
+})();
+
+export const voiceFor = (hero) => {
+    const v = VOICE_REVIEWS.find((x) => x.hero === hero);
+    if (!v) return null;
+    if (/\.ogg$/i.test(v.file) && !canPlayOgg) return null; // iOS WKWebView не играет Ogg Opus — не показываем сломанную кнопку
+    return v;
+};
 
 // голосовое на лице карточки: data-voice — id героя, оживляет HeroVoices.bind
 export function voiceBubble(hero) {

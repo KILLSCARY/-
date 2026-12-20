@@ -154,6 +154,24 @@ test("три победы из очереди без сети восстанав
     assert.equal(await store.taken(), 1);
 });
 
+test("эфир с Павлом: одна победа, одна выплата и одно место даже после потери ответа", async () => {
+    const store = memoryStore(), initData = init(812);
+    const request = (action, data = {}, elapsed = 45000) => run(store, action, { initData, ...data }, T0 + elapsed);
+    await request("event", { event: "run:1" }, 0);
+    await request("event", { event: "boss:mizulina" });
+    assert.equal((await request("event", { event: "chapter:air" })).status, 403, "сначала нужна серверная выплата");
+    const grant = await request("reward", { key: "boss:1" });
+    assert.equal(grant.json.amount, 3000);
+    assert.equal((await request("claim")).status, 403, "первый босс без финала эфира недостаточен");
+    assert.equal((await request("event", { event: "chapter:air" })).status, 200);
+    const places = await Promise.all([request("claim"), request("claim"), request("claim")]);
+    assert.deepEqual(places.map(r => r.json.place), [1, 1, 1]);
+    assert.equal(await store.taken(), 1);
+    assert.deepEqual(await store.rewards("812"), { "boss:1": 3000 });
+    assert.equal((await request("meta")).json.nss, 0);
+    assert.equal((await request("counter")).json.place, 1);
+});
+
 test("сотня разобрана → soldOut без места", async () => {
     const store = memoryStore();
     const small = { ...env, PRIZE_TOTAL: "2" };
@@ -215,18 +233,20 @@ test("карты: покупка по серверной цене, без ухо
     assert.equal((await run(store, "cardbuy", { initData: d, item: "usdt" }, T0)).status, 400);
 });
 
-test("карты из кейсов: Мерчант 1, Покоритель 2–3, openId один раз, лимит в сутки", async () => {
+test("карты из кейсов: по умолчанию casecard закрыт (403), с ALLOW_LEGACY_CASECARD=1 работают лимиты", async () => {
     const store = memoryStore(), d = init(11);
-    const a = await run(store, "casecard", { initData: d, caseId: "merchant", openId: "open0001", n: 9 }, T0);
+    const legacy = (body, t = T0) => handle("casecard", { initData: d, ...body }, { store, env: { ...env, ALLOW_LEGACY_CASECARD: "1" }, now: t });
+    assert.equal((await run(store, "casecard", { initData: d, caseId: "merchant", openId: "open0000" }, T0)).status, 403);
+    const a = await legacy({ caseId: "merchant", openId: "open0001", n: 9 }, T0);
     assert.deepEqual([a.json.n, a.json.cards], [1, 1]);
-    assert.equal((await run(store, "casecard", { initData: d, caseId: "merchant", openId: "open0001" }, T0)).json.error, "dup");
-    const b = await run(store, "casecard", { initData: d, caseId: "conqueror", openId: "open0002", n: 3 }, T0);
+    assert.equal((await legacy({ caseId: "merchant", openId: "open0001" }, T0)).json.error, "dup");
+    const b = await legacy({ caseId: "conqueror", openId: "open0002", n: 3 }, T0);
     assert.deepEqual([b.json.n, b.json.cards], [3, 4]);
-    assert.equal((await run(store, "casecard", { initData: d, caseId: "conqueror", openId: "open0003", n: 0 }, T0)).json.n, 2);
-    assert.equal((await run(store, "casecard", { initData: d, caseId: "envelope", openId: "open0004" }, T0)).status, 400);
-    for (let i = 5; i < 7; i++) await run(store, "casecard", { initData: d, caseId: "merchant", openId: "open000" + i }, T0);
-    assert.equal((await run(store, "casecard", { initData: d, caseId: "merchant", openId: "open0009" }, T0)).json.error, "day_limit");
-    assert.equal((await run(store, "casecard", { initData: d, caseId: "merchant", openId: "open0010" }, T0 + 86_400_000)).json.ok, true);
+    assert.equal((await legacy({ caseId: "conqueror", openId: "open0003", n: 0 }, T0)).json.n, 2);
+    assert.equal((await legacy({ caseId: "envelope", openId: "open0004" }, T0)).status, 400);
+    for (let i = 5; i < 7; i++) await legacy({ caseId: "merchant", openId: "open000" + i }, T0);
+    assert.equal((await legacy({ caseId: "merchant", openId: "open0009" }, T0)).json.error, "day_limit");
+    assert.equal((await legacy({ caseId: "merchant", openId: "open0010" }, T0 + 86_400_000)).json.ok, true);
 });
 
 test("перки за карты: cardbuy кладёт на сервер, cardrun списывает по одному", async () => {
@@ -289,22 +309,33 @@ test("рейтинг: только забег — лучший результа�
 });
 
 // ---- заявка на разбор ----
-test("заявка: уходит в чат менеджеров, очки только после доставки и один раз; разбор кнопкой — нельзя", async () => {
+test("заявка: сохраняется в outbox и уходит в чат менеджеров; при 429 Telegram не теряется и досылается через drainLeads", async () => {
+    const { drainLeads } = await import("../api/_lib/leads.mjs");
     const store = memoryStore(), d = init(201), sent = [];
     const tgOk = async (url, o) => { sent.push({ url, body: JSON.parse(o.body) }); return { json: async () => ({ ok: true }) }; };
-    const tgFail = async () => ({ json: async () => ({ ok: false }) });
+    const tg429 = async () => ({ status: 429, json: async () => ({ ok: false, error_code: 429, parameters: { retry_after: 5 } }) });
     const envL = { ...env, LEADS_CHAT_ID: "-100123", LEADS_COOLDOWN_SEC: "600" };
     const ap = (body, now, f) => handle("apply", { initData: d, ...body }, { store, env: envL, now, fetchImpl: f });
     assert.equal((await run(store, "task", { initData: d, task: "razbor" }, T0)).status, 400); // кнопкой очки не получить
     assert.equal((await handle("apply", { initData: d, contact: "@x" }, { store, env, now: T0, fetchImpl: tgOk })).status, 503); // чат не задан
     assert.equal((await ap({ contact: "" }, T0, tgOk)).status, 400);
-    assert.equal((await ap({ contact: "@igrok" }, T0, tgFail)).status, 502); // не дошло — без очков
-    const ok = await ap({ contact: "@igrok", note: "<b>вечером</b>", anketa: [["Доход", "до 50к"]], phrases: ["Законно"], code: "N1" }, T0 + 1000, tgOk);
-    assert.equal(ok.status, 200); assert.equal(ok.json.points, 0); // заявка доходит, очков в рейтинг нет (рейтинг — забеги)
-    assert.equal(sent[0].body.chat_id, "-100123");
-    assert.match(sent[0].body.text, /@igrok/); assert.match(sent[0].body.text, /&lt;b&gt;вечером/); assert.match(sent[0].body.text, /Доход — до 50к/);
-    assert.equal((await ap({ contact: "@igrok" }, T0 + 60_000, tgOk)).status, 429); // спам — не чаще раза в 10 мин
-    const again = await ap({ contact: "@igrok" }, T0 + 700_000, tgOk);
+    // При 429 от Telegram заявка НЕ теряется: сохраняется в очереди и отдаёт 200 queued:true
+    const q = await ap({ contact: "@queued_lead" }, T0, tg429);
+    assert.equal(q.status, 200); assert.equal(q.json.queued, true);
+    assert.equal(await store.leadQueueLen(), 1);
+    // Повторный 429 при разборе очереди возвращает заявку в голову без потерь
+    const drFail = await drainLeads({ store, env: envL, fetchImpl: tg429 });
+    assert.equal(drFail.drained, 0); assert.equal(drFail.requeued, 1); assert.equal(await store.leadQueueLen(), 1);
+    // Как только Telegram отпускает — drainLeads доставляет её менеджерам
+    const drOk = await drainLeads({ store, env: envL, fetchImpl: tgOk });
+    assert.equal(drOk.drained, 1); assert.equal(sent.length, 1); assert.match(sent[0].body.text, /@queued_lead/);
+    // После истечения кулдауна новая заявка доставляется сразу
+    const ok = await ap({ contact: "@igrok", note: "<b>вечером</b>", anketa: [["Доход", "до 50к"]], phrases: ["Законно"], code: "N1" }, T0 + 700_000, tgOk);
+    assert.equal(ok.status, 200); assert.equal(ok.json.points, 0); assert.equal(ok.json.queued, undefined);
+    assert.equal(sent[1].body.chat_id, "-100123");
+    assert.match(sent[1].body.text, /@igrok/); assert.match(sent[1].body.text, /&lt;b&gt;вечером/); assert.match(sent[1].body.text, /Доход — до 50к/);
+    assert.equal((await ap({ contact: "@igrok" }, T0 + 760_000, tgOk)).status, 429); // спам — не чаще раза в 10 мин
+    const again = await ap({ contact: "@igrok" }, T0 + 1_400_000, tgOk);
     assert.equal(again.status, 200); assert.equal(again.json.points, 0); // вторая заявка тоже доходит
 });
 
@@ -318,17 +349,24 @@ test("рейтинг: награды, выданные до рейтинга з�
 // ---- проверка действий: подписка на канал и приглашения (verify.mjs) ----
 const initRef = (id, ref, t = T0) => signInitData({ auth_date: String(Math.floor(t / 1000)), user: JSON.stringify({ id, first_name: "Друг" }), ...(ref ? { start_param: ref } : {}) }, BOT);
 
-test("подписка: бот спрашивает Telegram; подписан — очки один раз, не подписан — нет, бот не админ — 503", async () => {
+test("подписка: бот спрашивает Telegram с кэшем; подписан — очки один раз, не подписан — кэш 45с, бот не админ — 503", async () => {
     const store = memoryStore(), d = init(401), asked = [];
     const tg = (status, ok = true) => async (url, o) => { asked.push({ url, body: JSON.parse(o.body) }); return { json: async () => (ok ? { ok: true, result: { status } } : { ok: false, description: "Bad Request: member list is inaccessible" }) }; };
-    const sub = (f) => handle("subcheck", { initData: d }, { store, env, now: T0, fetchImpl: f });
-    const no = await sub(tg("left"));
+    const sub = (f, now = T0) => handle("subcheck", { initData: d }, { store, env, now, fetchImpl: f });
+    const no = await sub(tg("left"), T0);
     assert.equal(no.status, 200); assert.equal(no.json.subscribed, false); assert.equal(no.json.points, 0);
     assert.match(asked[0].url, /\/getChatMember$/); assert.equal(asked[0].body.chat_id, "@Nesuschiystore"); assert.equal(asked[0].body.user_id, 401);
-    assert.equal((await sub(tg("x", false))).status, 503); // бот не админ канала — проверить нельзя
-    const yes = await sub(tg("member"));
-    assert.equal(yes.json.subscribed, true); assert.equal(yes.json.points, 0); // подписка засчитана, очков в рейтинг нет
-    assert.equal((await sub(tg("administrator"))).json.points, 0); // очки — один раз
+    // В пределах 45с ответ отдаётся из кэша без нового удара в Telegram
+    const noCached = await sub(tg("member"), T0 + 10_000);
+    assert.equal(noCached.json.subscribed, false); assert.equal(noCached.json.cached, true); assert.equal(asked.length, 1);
+    // После 45с снова опрашиваем Telegram: бот не админ — 503 без утечки сырой строки description
+    const errRes = await sub(tg("x", false), T0 + 50_000);
+    assert.equal(errRes.status, 503); assert.equal(errRes.json.reason, undefined);
+    const yes = await sub(tg("member"), T0 + 50_000);
+    assert.equal(yes.json.subscribed, true); assert.equal(yes.json.points, 0);
+    // Положительный результат кэшируется на 24 ч
+    const yes2 = await sub(tg("administrator"), T0 + 100_000);
+    assert.equal(yes2.json.subscribed, true); assert.equal(yes2.json.cached, true);
     assert.equal((await run(store, "task", { initData: d, task: "store" }, T0)).status, 400); // кнопкой не засчитать
     assert.equal((await run(store, "task", { initData: d, task: "invite" }, T0)).status, 400);
 });
@@ -408,7 +446,7 @@ test("служебные имена не считаются товарами и 
     const store = memoryStore(), d = init(804);
     for (const bad of ["constructor", "__proto__", "toString"]) {
         assert.equal((await run(store, "cardbuy", { initData: d, item: bad }, T0)).status, 400);
-        assert.equal((await run(store, "casecard", { initData: d, caseId: bad, openId: "abcdef1" }, T0)).status, 400);
+        assert.equal((await handle("casecard", { initData: d, caseId: bad, openId: "abcdef1" }, { store, env: { ...env, ALLOW_LEGACY_CASECARD: "1" }, now: T0 })).status, 400);
         assert.equal((await run(store, "caseopen", { initData: d, caseId: bad, openId: "abcdef2" }, T0)).status, 400);
         assert.equal((await run(store, "task", { initData: d, task: bad }, T0)).status, 400);
     }

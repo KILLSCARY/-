@@ -1,88 +1,118 @@
 <!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#111a24">
-    <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="./style.css">
-    <title>Станция «Биржа»</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Станция «Биржа» — Прямой эфир</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="night" aria-hidden="true">
-        <div class="night-city"></div>
-        <div class="night-canopy"></div>
-        <div class="night-platform"></div>
-        <div class="night-rails"></div>
-    </div>
-
-    <main id="scene" class="terminal" data-state="ready" aria-label="Станция «Биржа»">
-        <header class="station-sign">
-            <span class="station-symbol" aria-hidden="true"><i></i><i></i></span>
-            <h1>Станция «Биржа»</h1>
-            <span class="speaker-grille" aria-hidden="true"></span>
-        </header>
-
-        <div class="terminal-body">
-            <div class="display">
-                <div class="instrument-row">
-                    <span id="phase" role="status">1 / 2 · Трейдинг на росте</span>
-                    <time id="clock" aria-label="Время на станции">23:47:00</time>
-                </div>
-
-                <section class="transmission" aria-label="Реплика персонажа">
-                    <div class="transmission-copy">
-                        <span id="speaker">Инфоцыганка</span>
-                        <p id="quote">Купим грамм золота за 10 000 ₽. За сколько продашь через пять секунд?</p>
-                    </div>
-                    <img id="portrait" src="../../img/heroes/mizulina.webp" alt="" width="128" height="96" draggable="false">
-                </section>
-
-                <div class="market-screen">
-                    <div class="chart-heading">
-                        <strong>Золото</strong>
-                        <span>Цена 1 г в рублях</span>
-                    </div>
-                    <div class="plot">
-                        <canvas id="chart" aria-hidden="true"></canvas>
-                    </div>
-
-                    <div id="gesture" class="tickets" role="group" aria-label="Котировки и позиции на двух площадках">
-                        <section id="left-ticket" class="ticket ticket-moex" aria-label="Площадка MOEX">
-                            <div class="ticket-head"><h2>MOEX</h2><i class="ticket-bars" aria-hidden="true"></i></div>
-                            <strong class="ticket-price" id="left-price">10 000 ₽</strong>
-                            <div class="ticket-trade">
-                                <span id="left-trade">Покупка</span>
-                                <b id="left-value">—</b>
-                            </div>
-                        </section>
-                        <section id="right-ticket" class="ticket ticket-forex" aria-label="Площадка Forex">
-                            <div class="ticket-head"><h2>Forex</h2><i class="ticket-bars" aria-hidden="true"></i></div>
-                            <strong class="ticket-price" id="right-price">10 100 ₽</strong>
-                            <div class="ticket-trade">
-                                <span id="right-trade">Только котировка</span>
-                                <b id="right-value">—</b>
-                            </div>
-                        </section>
-                    </div>
-                </div>
-
-                <section class="settlement" aria-label="Итог операции">
-                    <div class="settlement-line">
-                        <h2 id="result-title">Покупка золота</h2>
-                        <strong id="result-value">—</strong>
-                    </div>
-                    <p id="result-note" aria-live="polite" aria-atomic="true">Продашь дороже — заработаешь. Дешевле — потеряешь.</p>
-                </section>
-            </div>
-
-            <footer class="terminal-controls">
-                <button id="action" type="button">Купить за 10 000 ₽</button>
-                <p id="hint"></p>
-            </footer>
+  <main class="tt-shell">
+    <div class="tt" id="scene" data-state="intro">
+      <!-- Камеры эфира и сплит-экран -->
+      <div class="tt-cams" id="tt-cams">
+        <div class="tt-cam tt-cam-host" id="cam-host">
+          <img class="tt-feed on" id="img-smug" src="../../img/station/natasha_smug.jpg" alt="Прямой эфир Наташи">
+          <img class="tt-feed" id="img-talk" src="../../img/station/natasha_talk.jpg" alt="Наташа ведёт эфир">
+          <img class="tt-feed" id="img-nervous" src="../../img/station/natasha_nervous.jpg" alt="Наташа смущается">
+          <img class="tt-feed" id="img-panic" src="../../img/station/natasha_panic.jpg" alt="Наташа растеряна">
+          <div class="tt-offline" id="tt-offline" aria-hidden="true">
+            <div class="tt-reconn"><i></i><span>Нет связи</span></div>
+          </div>
+          <div class="tt-cam-vignette" aria-hidden="true"></div>
+          <div class="tt-cam-tag tt-cam-tag-host" id="host-busted">
+            <span class="tt-dot-on" aria-hidden="true"></span>
+            <span>Наташа</span>
+          </div>
         </div>
-    </main>
-    <script type="module" src="./scene.js"></script>
+
+        <div class="tt-cam tt-cam-guest" id="cam-guest">
+          <img class="tt-feed on" id="img-pavel" src="../../img/heroes/pavel.jpg" alt="Павел Инаков в эфире">
+          <div class="tt-cam-vignette" aria-hidden="true"></div>
+          <div class="tt-cam-tag tt-cam-tag-guest">
+            <span class="tt-dot-on" aria-hidden="true"></span>
+            <span>Павел Инаков</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Лёгкий слой реакций и частиц фольги -->
+      <canvas class="tt-fx" id="tt-fx" aria-hidden="true"></canvas>
+
+      <!-- Верхняя панель эфира -->
+      <header class="tt-top">
+        <div class="tt-host-pill">
+          <div class="tt-ava-ring">
+            <div class="tt-ava" id="host-ava"></div>
+          </div>
+          <div class="tt-host-meta">
+            <div class="tt-host-name">
+              <b id="broadcast-name">Наташа</b>
+            </div>
+            <small>Станция</small>
+          </div>
+          <span class="tt-live-pill" id="on-air">Эфир</span>
+        </div>
+
+        <div class="tt-top-r">
+          <div class="tt-viewers">
+            <span data-icon="eye"></span>
+            <b class="num" id="viewers">1 482</b>
+          </div>
+          <button class="tt-icon-btn" id="btn-sound" type="button" aria-label="Звук" title="Звук"></button>
+          <button class="tt-icon-btn" id="btn-exit" type="button" aria-label="Закрыть" title="Закрыть"></button>
+        </div>
+      </header>
+
+      <!-- Субтитры поверх эфира -->
+      <div class="tt-sub" id="tt-caption" aria-live="polite">
+        <p><b id="cap-who">Наташа:</b> <span id="cap-text"></span></p>
+      </div>
+
+      <!-- Интерактивный блок текущего раунда -->
+      <div class="tt-stage" id="tt-stage"></div>
+
+      <!-- Чат зрителей -->
+      <div class="tt-lower">
+        <div class="tt-chat-wrap">
+          <div class="tt-chat" id="tt-chat"></div>
+        </div>
+      </div>
+
+      <!-- Быстрые комментарии в эфир -->
+      <div class="tt-quick-bar" id="tt-quick-bar" hidden>
+        <button class="tt-qchip" type="button">Что под фольгой?</button>
+        <button class="tt-qchip" type="button">Можно весь чек?</button>
+      </div>
+
+      <!-- Нижняя панель эфира -->
+      <footer class="tt-foot">
+        <form class="tt-composer" id="tt-composer" autocomplete="off">
+          <input class="tt-input" id="tt-cmt-in" type="text" maxlength="64" placeholder="В чат…" aria-label="Написать комментарий в эфир">
+          <span class="tt-live-hint num" id="tt-foot-hint">1 / 2</span>
+          <button class="tt-send-btn" id="tt-cmt-send" type="submit" aria-label="Отправить" hidden></button>
+        </form>
+        <button class="tt-bar-btn" id="rail-cmt" type="button" aria-label="Комментарии">
+          <span data-icon="msg"></span>
+          <small class="num" id="rail-cmt-n">318</small>
+        </button>
+        <button class="tt-bar-btn" id="rail-share" type="button" aria-label="Поделиться">
+          <span data-icon="share"></span>
+          <small class="num" id="rail-share-n">94</small>
+        </button>
+        <button class="tt-bar-btn tt-bar-like" id="rail-like" type="button" aria-label="Реакция">
+          <span id="rail-like-ic"></span>
+          <small class="num" id="rail-like-n">4,2к</small>
+        </button>
+      </footer>
+
+      <section class="tt-comic" id="tt-comic" hidden aria-label="Разбор от Павла Инакова"></section>
+
+      <div class="tt-toast" id="tt-toast" role="status"></div>
+    </div>
+  </main>
+
+  <script type="module" src="scene.js"></script>
 </body>
 </html>
-

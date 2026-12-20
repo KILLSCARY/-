@@ -2,6 +2,16 @@
 // Всё повторяется по высоте без шва: то, что вылезает за край, дорисовывается с другой стороны.
 // Цвета: base — асфальт, light и dark — пятна, track — колея. dashes — штрихов разметки на тайл (0 — без разметки),
 // edge — край: "snow" (волнистый снег) или "line" (цветная линия, edgeColor)
+function rr(g, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    g.moveTo(x + rad, y);
+    g.arcTo(x + w, y, x + w, y + h, rad);
+    g.arcTo(x + w, y + h, x, y + h, rad);
+    g.arcTo(x, y + h, x, y, rad);
+    g.arcTo(x, y, x + w, y, rad);
+    g.closePath();
+}
+
 export function cartoonRoad(g, W, H, { base, light, dark, track, paint = "#f4f7fb", dashes = 4, edge = null, edgeColor = "#e6c073" }) {
     let seed = 111;
     const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
@@ -29,11 +39,11 @@ export function cartoonRoad(g, W, H, { base, light, dark, track, paint = "#f4f7f
         band.addColorStop(0, track.replace(/[\d.]+\)$/, "0)")); band.addColorStop(.5, track); band.addColorStop(1, track.replace(/[\d.]+\)$/, "0)"));
         g.fillStyle = band; g.fillRect(x - w, 0, w * 2, H);
     }
-    // разметка: крупные штрихи со скруглением и лёгкой тенью
+    // разметка: крупные штрихи со скруглением и лёгкой тенью (без native roundRect — iOS 15 safe)
     const dashW = W * .017, dashH = H / dashes * .44;
     if (dashes) for (const x of [W / 3, W * 2 / 3]) for (let i = 0; i < dashes; i++) {
         const y = H * (i / dashes + .06), bar = (dy, colour) => {
-            g.fillStyle = colour; g.beginPath(); g.roundRect(x - dashW / 2, y + dy, dashW, dashH, dashW / 2); g.fill();
+            g.fillStyle = colour; g.beginPath(); rr(g, x - dashW / 2, y + dy, dashW, dashH, dashW / 2); g.fill();
         };
         bar(5 * k, "rgba(18,24,44,.45)");
         bar(0, paint);
@@ -41,7 +51,7 @@ export function cartoonRoad(g, W, H, { base, light, dark, track, paint = "#f4f7f
     if (edge === "line") {
         const w = W * .012, m = W * .012;
         g.fillStyle = edgeColor;
-        for (const x of [m, W - m - w]) { g.beginPath(); g.roundRect(x, -10, w, H + 20, w / 2); g.fill(); }
+        for (const x of [m, W - m - w]) { g.beginPath(); rr(g, x, -10, w, H + 20, w / 2); g.fill(); }
     }
     // снег по краям: волнистая кромка с голубой тенью; волн — целое число на высоту, поэтому без шва
     if (edge === "snow") {

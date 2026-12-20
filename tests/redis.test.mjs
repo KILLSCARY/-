@@ -9,6 +9,27 @@ import { signInitData } from "../api/_lib/telegram.mjs";
 const BOT = "123456:TEST-token";
 const env = { BOT_TOKEN: BOT };
 const T0 = 1_800_000_000_000;
+
+test("Redis должен подтвердить запись анкеты в очередь", async () => {
+    const store = redisStore("https://redis.test", "fixture", async () => ({
+        json: async () => ({ result: null }),
+    }));
+    await assert.rejects(store.leadSave("form", "{}", "7", T0), /lead_save_unconfirmed/);
+});
+
+test("очередь анкеты и право на NSS записываются вместе в пространстве ключей игры", async () => {
+    const requests = [];
+    const store = redisStore("https://redis.test", "fixture", async (_, options) => {
+        requests.push(JSON.parse(options.body));
+        return { json: async () => ({ result: 1 }) };
+    }, "pmb");
+    await store.leadSave("form", "{}", "7", T0);
+    await store.leadSave("contact", "{}", null, T0);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0][0], "EVAL");
+    assert.deepEqual(requests[0].slice(2), ["3", "pmb:leads:all", "pmb:leads:q", "pmb:tk:7", "form", "{}", String(T0)]);
+    assert.deepEqual(requests[1].slice(2), ["2", "pmb:leads:all", "pmb:leads:q", "contact", "{}", String(T0)]);
+});
 const init = (id, t = T0) => signInitData({ auth_date: String(Math.floor(t / 1000)), query_id: "q", user: JSON.stringify({ id, first_name: "Игрок" }) }, BOT);
 
 // имитация Redis: только команды, которые использует store.mjs; неизвестная команда — ошибка (как пустой HMGET у Upstash)

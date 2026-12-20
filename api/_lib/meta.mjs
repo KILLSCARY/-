@@ -2,7 +2,7 @@
 // один JSON (p2p:meta:<id>), запись — «сравни и замени», поэтому две вкладки или двойной тап не выдадут награду дважды.
 // USDT по-прежнему в кошельке клиента: сервер решает приз и шкалу удачи, но не видит, заплачено ли (см. META.paidDaily).
 // env: SHIFT_NOTIFY=1 — включить сообщения бота (иначе cron ничего не шлёт), CRON_SECRET — защита api/cron-shift.
-import { emptyMeta, metaView as view, openCase, collectShift, upgradeShift, nextShift, runReward, bossReward, buyPromo, racePromo, awardOnce, awardFriend, weekOf, weekEnd, META } from "../../js/meta-rules.mjs";
+import { emptyMeta, metaView as view, openCase, collectShift, upgradeShift, nextShift, runReward, bossReward, buyPromo, racePromo, awardAnketa, awardFriend, weekOf, weekEnd, META } from "../../js/meta-rules.mjs";
 import { cardsConfig } from "./cards.mjs";
 import { nameOf, photoOf, visibleRows, HIDDEN_NAMES } from "./rating.mjs";
 
@@ -13,9 +13,11 @@ const ID_RE = /^[a-z0-9]{6,24}$/;
 export async function changeMeta(store, id, fn) {
     for (let i = 0; i < 5; i++) {
         const raw = await store.metaGet(id);
-        const state = raw ? { ...emptyMeta(), ...JSON.parse(raw) } : emptyMeta();
+        let parsed = null;
+        if (raw) { try { parsed = JSON.parse(raw); } catch { parsed = null; } }
+        const state = parsed ? { ...emptyMeta(), ...parsed } : emptyMeta();
         const out = fn(state);
-        if (!out.ok) return { out, state };
+        if (!out.ok || out.noop) return { out, state };
         if (await store.metaCas(id, raw, JSON.stringify(state))) return { out, state };
     }
     return { out: { ok: false, status: 409, error: "busy" }, state: null };
@@ -26,11 +28,15 @@ async function tellManagers(p, who, { env, fetchImpl }) {
     const token = env.LEADS_BOT_TOKEN || env.BOT_TOKEN, chat = env.LEADS_CHAT_ID;
     if (!token || !chat) return;
     try {
-        await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, {
+        const opts = {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: chat, text: `Промокод ${p.code}: скидка ${p.off}%, действует до ${new Date(p.until).toISOString().slice(0, 10)}. Игрок ${who.id}` }),
-        });
-    } catch {}
+        };
+        if (typeof AbortSignal?.timeout === "function") opts.signal = AbortSignal.timeout(4500);
+        await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, opts);
+    } catch (err) {
+        console.error("[meta] tellManagers failed:", err?.message || err);
+    }
 }
 
 // NSS за проверенный сервером забег
@@ -59,40 +65,45 @@ async function friendRan(store, id) {
     await changeMeta(store, inviter, (s) => awardFriend(s, id));
 }
 
-// сюжет пройден (сервер выдал награду за финального босса): NSS один раз
-export async function storyNss(who, { store, now = Date.now() }) {
-    const { out, state } = await changeMeta(store, who.id, (s) => awardOnce(s, "story", META.bonus.story));
-    return out.ok ? { nss: out.result.nss, meta: view(state, now) } : {};
+export async function leadNss(who, { store, now }) {
+    const { out, state } = await changeMeta(store, who.id, awardAnketa);
+    if (!out.ok) return { bonusPending: true };
+    return { nss: out.result.nss, meta: view(state, now) };
 }
 
-// заявка на разбор дошла до менеджеров
-export async function leadNss(who, { store }) {
-    await changeMeta(store, who.id, (s) => awardOnce(s, "lead", META.bonus.lead));
-}
-
-// данные гонки для таблицы рейтинга
-export async function raceData(who, rows, { store, now }) {
+// данные гонки для таблицы рейтинга (raceTop кэшируется в Worker на 20 с)
+export async function raceData(who, rows, { store, now, raceTopOf }) {
     const w = weekOf(now), ids = rows.map((x) => String(x.id));
-    const [nss, top, me] = await Promise.all([store.raceScores(w, ids), store.raceTop(w, 50 + HIDDEN_NAMES.length), store.raceMe(w, who.id)]);
+    const readTop = raceTopOf ? () => raceTopOf(store, w, 50 + HIDDEN_NAMES.length) : () => store.raceTop(w, 50 + HIDDEN_NAMES.length);
+    const [nss, top, me] = await Promise.all([store.raceScores(w, ids), readTop(), store.raceMe(w, who.id)]);
     rows.forEach((x, i) => { x.nss = nss[i]; });
     return { end: weekEnd(w), prizes: META.race.top, off: META.race.off, top: visibleRows(top, 50), me };
 }
 
 // итоги прошлой недели: первым в гонке — код на БАДы. Один раз, запускает cron
+// Отчёт менеджерам сводим в одно сообщение (укладывается в лимит subrequests и не бьёт 20/мин в группу Telegram)
 export async function settleRace({ store, env = process.env, now = Date.now(), rng = Math.random, fetchImpl = fetch }) {
     const w = weekOf(now) - 1;
     if (!(await store.once(`race:${w}`, 90 * 86400))) return { settled: 0 };
     const top = visibleRows(await store.raceTop(w, META.race.top + HIDDEN_NAMES.length), META.race.top);
     const token = env.LEADS_BOT_TOKEN || env.BOT_TOKEN, send = async (chat_id, text) => {
         if (!token || !chat_id) return;
-        await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id, text }) }).catch(() => {});
+        const opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id, text }) };
+        if (typeof AbortSignal?.timeout === "function") opts.signal = AbortSignal.timeout(4500);
+        await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, opts).catch((err) => {
+            console.error("[meta] settleRace send failed:", err?.message || err);
+        });
     };
+    const summary = [];
     for (const [i, x] of top.entries()) {
         const { out } = await changeMeta(store, x.id, (s) => racePromo(s, { now, rng, place: i + 1 }));
         if (!out.ok) continue;
         await store.promoIndex(out.result.promo.code, x.id);
-        await send(env.LEADS_CHAT_ID, `Гонка недели, ${i + 1} место: код ${out.result.promo.code}, скидка ${META.race.off}% на БАДы. Игрок ${x.id}`);
+        summary.push(`${i + 1} место: код ${out.result.promo.code}, скидка ${META.race.off}% на БАДы. Игрок ${x.id}`);
         if (env.SHIFT_NOTIFY === "1") await send(Number(x.id), `Гонка недели: ${i + 1} место! Твой приз — скидка ${META.race.off}% на БАДы в NS Store.`);
+    }
+    if (summary.length && env.LEADS_CHAT_ID) {
+        await send(env.LEADS_CHAT_ID, `Гонка недели — итоги:\n${summary.join("\n")}`);
     }
     return { settled: top.length };
 }
@@ -120,9 +131,17 @@ async function buyShiftLevel(store, id, target, now) {
 export async function handleMeta(action, body, who, { store, env = process.env, now = Date.now(), rng = Math.random, fetchImpl = fetch }) {
     const fail = (o) => ({ status: o.status, json: { error: o.error, ...(o.at ? { at: o.at } : {}) } });
     if (action === "meta") {
-        if ((await store.rewards(who.id))["boss:3"]) await storyNss(who, { store, now }); // прошёл сюжет раньше, чем появилась награда
         const raw = await store.metaGet(who.id);
-        return { status: 200, json: view(raw ? { ...emptyMeta(), ...JSON.parse(raw) } : emptyMeta(), now) };
+        let parsed = null;
+        if (raw) { try { parsed = JSON.parse(raw); } catch { parsed = null; } }
+        const state = parsed ? { ...emptyMeta(), ...parsed } : emptyMeta();
+        // Заявка принята, но запись бонуса могла прерваться. Повтор безопасен благодаря CAS.
+        if (!state.once?.anketa && (await store.tasksDone(who.id)).includes("anketa:accepted")) {
+            const grant = await leadNss(who, { store, now });
+            if (grant.bonusPending) return { status: 409, json: { error: "busy" } };
+            return { status: 200, json: grant.meta };
+        }
+        return { status: 200, json: view(state, now) };
     }
     if (action === "caseopen") {
         const openId = String(body.openId || "");
@@ -147,6 +166,7 @@ export async function handleMeta(action, body, who, { store, env = process.env, 
     }
     if (action === "shiftup") return buyShiftLevel(store, who.id, body.level, now);
     if (action === "promobuy") {
+        if (!META.promosOpen && env.PROMOS_OPEN !== "1") return { status: 403, json: { error: "promos_closed" } };
         const { out, state } = await changeMeta(store, who.id, (s) => buyPromo(s, { promoId: String(body.promo || ""), now, rng }));
         if (!out.ok) return fail(out);
         await store.promoIndex(out.result.promo.code, who.id);
@@ -177,14 +197,33 @@ export async function notifyShifts({ store, env = process.env, now = Date.now(),
     const link = env.INVITE_LINK;
     for (const id of await store.shiftDueList(now, limit)) {
         const raw = await store.metaGet(id);
-        if (raw && JSON.parse(raw).notify !== false) {
+        let parsed = null;
+        if (raw) {
+            try { parsed = JSON.parse(raw); } catch {
+                await store.shiftDueDel(id);
+                continue;
+            }
+        }
+        if (parsed && parsed.notify !== false) {
             try {
-                const r = await fetchImpl(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+                const opts = {
                     method: "POST", headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ chat_id: Number(id), text: "Никита нашёл кое-что в баке. Копилка полная — забери, пока Мизулина не приехала.", ...(link ? { reply_markup: { inline_keyboard: [[{ text: "Забрать", url: link }]] } } : {}) }),
-                });
-                if ((await r.json())?.ok) sent++;
-            } catch { continue; } // сбой сети — попробуем в следующий запуск
+                };
+                if (typeof AbortSignal?.timeout === "function") opts.signal = AbortSignal.timeout(4500);
+                const r = await fetchImpl(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, opts);
+                const j = await r.json().catch(() => ({}));
+                if (j?.ok) sent++;
+                else if (Number(j?.error_code || r?.status) === 429) {
+                    console.error("[meta] notifyShifts hit Telegram 429, stopping batch");
+                    break; // не удаляем из очереди при 429
+                }
+            } catch (err) {
+                console.error("[meta] notifyShifts network error:", err?.message || err);
+                // отодвигаем на час, чтобы сбойный id не заблокировал голову очереди навсегда
+                await store.shiftDue?.(id, now + 3600_000).catch?.(() => {});
+                continue;
+            }
         }
         await store.shiftDueDel(id);
     }

@@ -11,11 +11,13 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
     const review = screen.querySelector("#route-review");
     const profile = game.profile;
     const saved = preview ? null : profile.data.storyRouteDraft;
-    let route = saved?.chapter === chapterId && chapter.routes.find(r => r.id === saved.route);
-    let choice = route && route.choices.find(c => c.id === saved.choice);
+    let route = chapterId === 1 ? chapter.routes.find(r => r.id === "station")
+        : saved?.chapter === chapterId && chapter.routes.find(r => r.id === saved.route);
+    let choice = route && route.choices.find(c => c.id === saved?.choice);
     let step = route?.steps?.includes(saved?.step) ? saved.step : null;
     let frame = null;
     let active = true;
+    let airFinished = false;
     let lastTap;
 
     const portrait = chapter.portrait || FIGHTERS[STORIES.find(s => s.id === chapterId).opponent].portrait;
@@ -42,11 +44,27 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
     returnButton.textContent = "К выбору";
     returnButton.dataset.routeAction = "paths";
 
+    function readSafeArea() {
+        const cs = getComputedStyle(document.documentElement);
+        const px = (v) => parseFloat(v) || 0;
+        const cTop = px(cs.getPropertyValue("--tg-content-safe-area-inset-top"));
+        const sTop = px(cs.getPropertyValue("--tg-safe-area-inset-top"));
+        const sBot = px(cs.getPropertyValue("--tg-safe-area-inset-bottom"));
+        return { top: Math.round(cTop + sTop), bottom: Math.round(sBot) };
+    }
+
+    function pushSafeArea() {
+        if (!frame?.contentWindow) return;
+        const sa = readSafeArea();
+        try { frame.contentWindow.postMessage({ type: "safe-area", top: sa.top, bottom: sa.bottom }, location.origin); } catch {}
+    }
+
     function unmountActivity() {
+        window.removeEventListener("resize", pushSafeArea);
         frame?.remove();
         frame = null;
         returnButton.remove();
-        screen.classList.remove("with-activity");
+        screen.classList.remove("with-activity", "fullscreen-activity");
         screen.removeAttribute("aria-label");
         screen.setAttribute("aria-labelledby", "route-title");
     }
@@ -56,14 +74,20 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
         url.searchParams.set("play", "1");
         if (preview) url.searchParams.set("preview", "1");
         if (step) url.searchParams.set("step", step);
+        const sa = readSafeArea();
+        if (sa.top) url.searchParams.set("safeTop", String(sa.top));
+        if (sa.bottom) url.searchParams.set("safeBottom", String(sa.bottom));
         frame = document.createElement("iframe");
         frame.id = "chapter-activity";
         frame.title = route.label;
         frame.src = url.href;
+        frame.addEventListener("load", pushSafeArea);
+        window.addEventListener("resize", pushSafeArea);
         screen.classList.add("with-activity");
+        if (route.activity === "station") screen.classList.add("fullscreen-activity");
         screen.removeAttribute("aria-labelledby");
         screen.setAttribute("aria-label", route.label);
-        nav.insertBefore(returnButton, nav.lastElementChild);
+        if (route.activity !== "station") nav.insertBefore(returnButton, nav.lastElementChild);
         nav.parentElement.append(frame);
         frame.focus({ preventScroll: true });
     }
@@ -72,14 +96,22 @@ export function showStoryRoute(game, chapterId, onFinish, { preview = false, onE
         if (!active || !frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
         const message = event.data;
         if (message?.type === "chapter-exit") return menu();
-        if (message?.type === "chapter-step" && route.steps.includes(message.step) && step !== message.step) {
-            step = message.step;
-            save();
+        if (message?.type === "chapter-step" && route.steps.includes(message.step)) {
+            if (airFinished) return;
+            if (step !== message.step) {
+                step = message.step;
+                save();
+            }
+            // Игрок уже увидел итог. Закрытие эфира и анкета не являются условиями победы.
+            if (!preview && route.id === "station" && step === "pair-result") {
+                airFinished = true;
+                onFinish({ route: route.id, outcome: "paired", inAir: true });
+            }
         } else if (message?.type === "chapter-complete") {
             const finish = route.choices.find(c => c.id === message.outcome && c.atStep === step && c.success);
             if (!finish) return;
             close();
-            onFinish({ route: route.id, outcome: finish.id });
+            onFinish({ route: route.id, outcome: finish.id, openLead: !!message.openLead, openScanner: !!message.openScanner });
         }
     }
 

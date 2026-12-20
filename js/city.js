@@ -112,7 +112,12 @@ export function renderPromos(hub, box) {
     for (const p of [...m.promos].reverse()) {
         const on = p.until > now, c = document.createElement("div");
         c.className = `promo-code${on ? "" : " off"}`;
-        c.innerHTML = `<div><b>${p.code}</b><span>${p.race ? `Гонка недели, ${p.place} место · на БАДы · ` : ""}Скидка ${p.off}% · ${on ? `осталось ${Math.ceil((p.until - now) / 3600000)} ч` : "срок вышел"}</span></div>`;
+        const wrap = document.createElement("div");
+        const codeEl = document.createElement("b"); codeEl.textContent = String(p.code || "");
+        const infoEl = document.createElement("span");
+        infoEl.textContent = `${p.race ? `Гонка недели, ${p.place} место · на БАДы · ` : ""}Скидка ${p.off}% · ${on ? `осталось ${Math.ceil((p.until - now) / 3600000)} ч` : "срок вышел"}`;
+        wrap.append(codeEl, infoEl);
+        c.append(wrap);
         if (on && !p.race) { // код гонки пока скрыт — использовать нечего
             const copy = document.createElement("button");
             copy.className = "btn-small";

@@ -86,9 +86,6 @@ function makeSign({ title, sub, x, y, z, rotation, width }) {
     drawSign(ctx, { title, sub });
     const texture = new THREE.CanvasTexture(canvas);
     texture.encoding = THREE.sRGBEncoding;
-    // шрифт мог не успеть загрузиться: перерисовываем, как только он готов
-    document.fonts?.load?.('800 118px Unbounded').then(() => { if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px'; drawSign(ctx, { title, sub }); texture.needsUpdate = true; }, () => {});
-    // MeshBasic светится сам: новые источники света заставили бы пересобрать шейдеры всей сцены (фриз). Без тумана — надпись читается издалека
     const sign = new THREE.Group();
     const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
     face.position.z = .06;
@@ -97,6 +94,13 @@ function makeSign({ title, sub, x, y, z, rotation, width }) {
     halo.position.z = -.06;
     sign.add(halo, box, face);
     sign.position.set(x, y, z); sign.rotation.y = rotation;
+    // шрифт мог не успеть загрузиться: перерисовываем, только если сцена ещё не выгружена
+    document.fonts?.load?.('800 118px Unbounded').then(() => {
+        if (!sign.parent || sign.userData.disposed) return;
+        if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+        drawSign(ctx, { title, sub });
+        texture.needsUpdate = true;
+    }, () => {});
     return sign;
 }
 

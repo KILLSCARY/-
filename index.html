@@ -5,9 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>Покоритель Московской Биржи</title>
     <meta name="theme-color" content="#000000">
-    <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/intro.css">
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        /* Первый экран читается, даже пока грузятся стили и модули. */
+        html { background: #050507; }
+        :where(.boot) { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center;
+            padding: 20px; color: white; background: #050507; text-align: center; font: 16px system-ui, sans-serif; }
+        :where(.boot-title span) { display: block; color: #43d5bc; }
+        :where(#boot-recovery button) { padding: 12px; }
+        :where(#boot-recovery a) { display: block; margin-top: 12px; color: #43d5bc; }
+    </style>
 </head>
 <body>
     <canvas id="game"></canvas>
@@ -18,13 +24,99 @@
         <h1 class="boot-title">Покоритель<span>Московской Биржи</span></h1>
         <p class="boot-pct" id="boot-pct">0<small>%</small></p>
         <div class="boot-seg" id="boot-seg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <p class="boot-sub" id="boot-sub">Загружаем улицу…</p>
+        <p class="boot-sub" id="boot-sub" role="status">Загружаем игру…</p>
         <p class="boot-tip" id="boot-tip"></p>
         <div id="boot-recovery" hidden>
             <button type="button" class="btn btn-main" id="boot-retry">Повторить запуск</button>
             <a class="btn btn-ghost" href="scenes/station/index.html">На учебную станцию</a>
         </div>
     </div>
+    <script>
+    (() => {
+        const sub = document.getElementById("boot-sub");
+        const recovery = document.getElementById("boot-recovery");
+        const retry = document.getElementById("boot-retry");
+        retry.onclick = () => location.reload();
+
+        // Telegram закрывает свою заставку по web_app_ready (iOS/Android — TelegramWebviewProxy, Desktop — external.notify).
+        // Первый экран уже есть в DOM. Не ждём стили, SDK, 3D или профиль.
+        const bridge = window.TelegramWebviewProxy;
+        const desktopBridge = window.external && "notify" in window.external;
+        let announced = false;
+        if (bridge && typeof bridge.postEvent === "function") {
+            try {
+                bridge.postEvent("web_app_ready", JSON.stringify(""));
+                announced = true;
+            } catch (error) { console.warn("Telegram: ждём готовности SDK", error); }
+        } else if (desktopBridge) {
+            try {
+                window.external.notify(JSON.stringify({ eventType: "web_app_ready", eventData: "" }));
+                announced = true;
+            } catch (error) { console.warn("Telegram Desktop: ждём готовности SDK", error); }
+        }
+        const slow = setTimeout(() => {
+            sub.textContent = "Загрузка идёт дольше обычного. Можно подождать или попробовать ещё раз.";
+            recovery.hidden = false;
+        }, 15000);
+        const fail = (message) => {
+            clearTimeout(slow);
+            sub.textContent = message;
+            document.getElementById("boot-pct").hidden = true;
+            document.getElementById("boot-seg").hidden = true;
+            recovery.hidden = false;
+        };
+        let hasStoredTg = false;
+        try { hasStoredTg = Boolean(sessionStorage.getItem("__telegram__initParams")); } catch {}
+        const isIframe = (() => { try { return window.parent != null && window !== window.parent; } catch { return true; } })();
+        // На обычной странице Safari и в других браузерах SDK не нужен.
+        const telegram = Boolean(bridge || desktopBridge || hasStoredTg || window.Telegram?.WebApp || /[#&]tgWebApp(?:Data|Platform|Version)=/.test(location.hash) || (isIframe && /telegram/i.test(document.referrer)));
+        const loadScript = (src, timeoutMs = 6000) => new Promise(resolve => {
+            let done = false;
+            const finish = (ok) => { if (done) return; done = true; clearTimeout(t); resolve(ok); };
+            const t = setTimeout(() => finish(Boolean(window.Telegram?.WebApp)), timeoutMs);
+            const script = document.createElement("script");
+            script.src = src;
+            script.onload = () => finish(Boolean(window.Telegram?.WebApp));
+            script.onerror = () => finish(false);
+            document.head.appendChild(script);
+        });
+        const sdk = (async () => {
+            if (!telegram || window.Telegram?.WebApp) return true;
+            let loaded = await loadScript("js/vendor/telegram-web-app.65.js", 6000);
+            if (!loaded) loaded = await loadScript("https://telegram.org/js/telegram-web-app.js", 5000);
+            const app = window.Telegram?.WebApp;
+            if (loaded && app) {
+                try {
+                    if (!announced) app.ready();
+                    window.__pmbReady = app;
+                } catch (error) { console.warn("Telegram: повторим ready при запуске игры", error); }
+            }
+            return loaded;
+        })();
+        const bootGame = async () => {
+            const sdkOk = await sdk;
+            if (telegram && !sdkOk && !window.Telegram?.WebApp) {
+                return fail("Не удалось загрузить Telegram. Проверь интернет и повтори запуск.");
+            }
+            try {
+                await import("./js/game.js");
+                clearTimeout(slow);
+                if (window.game?.hub) recovery.hidden = true;
+            } catch (error) {
+                console.error("Не удалось запустить игру", error);
+                fail("Не удалось загрузить игру. Проверь интернет и повтори запуск.");
+            }
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootGame, { once: true });
+        else bootGame();
+    })();
+    </script>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/intro.css">
+    <link rel="stylesheet" href="css/comic-intro.css">
+    <link rel="stylesheet" href="css/chase-mission.css">
+    <link rel="stylesheet" href="css/scanner-mission.css">
+    <link rel="stylesheet" href="css/anketa.css">
     <!-- Иконка игровой валюты «золото»: золотая монета со свечами графика. Используется через <use href="#ico-usdt"> -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <symbol id="ico-usdt" viewBox="0 0 32 32">
@@ -114,6 +206,7 @@
                 </section>
                 <div class="deck-library"><h3 id="learn-group"></h3><label class="deck-picker">Все темы ▾<select id="learn-picker" aria-label="Выбрать тему тренажёра"></select></label></div>
                 <div id="learn-list" class="deck-slots"></div>
+                <button type="button" class="deck-anketa" id="learn-anketa" hidden>Хочу на обучение к Паше и Спиди · +2 500 NSS</button>
                 <details class="deck-info"><summary>О тренажёре и званиях</summary><p id="learn-next-rank"></p><p id="learn-note"></p></details>
             </div>
             <div class="view sheet" id="view-shop" hidden>
@@ -125,9 +218,11 @@
             </div>
             <!-- Рейтинг игроков: очки считает сервер (api/_lib/rating.mjs) -->
             <div class="view sheet" id="view-tasks" hidden>
-                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Задания</p></div>
+                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Задания и ачивки</p></div>
                 <p class="label rate-cap">На сегодня <span class="rate-left" id="quest-left"></span></p>
                 <div class="rate-tasks" id="quest-list"></div>
+                <p class="label rate-cap">Ачивки 3D-раннера <span class="rate-left" id="ach-left"></span></p>
+                <div class="rate-tasks" id="ach-list"></div>
                 <p class="label rate-cap">Разовые <span class="rate-left" id="rate-left"></span></p>
                 <div class="rate-tasks" id="rate-tasks"></div>
             </div>
@@ -160,9 +255,8 @@
                 <div id="map-root" class="map-root"></div>
             </div>
             <div class="view sheet" id="view-chapters" hidden>
-                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Сюжет</p></div>
-                <h2 class="sheet-title">Главы</h2>
-                <p class="sheet-sub">Добеги до встречи и выбери, как поступить. Твой выбор сохранится в истории главы.</p>
+                <div class="view-head"><button class="back" data-back aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="label">Комикс</p></div>
+                <h2 class="sheet-title">Комикс с Пашей</h2>
                 <div id="chapter-list" class="cards"></div>
             </div>
 
@@ -279,13 +373,24 @@
             <button class="fb-btn fb-super" id="fb-super"><svg viewBox="0 0 24 24"><path d="M13.5 2L4.5 13.5h6.5L10 22l9.5-12.5H13z"/></svg><b>СУПЕР</b></button>
         </div>
     </section>
-    <!-- окна итога (редизайн 29.10): нижний лист, портрет и заголовок в шапке, текст — плашкой -->
-    <div id="free-boss" class="modal ob" hidden><div class="modal-card ob-card res-card res-lose">
-        <div class="res-head"><div class="sl-ph" id="fb-ph"></div><div><p class="label" id="fb-label"></p><h2 class="res-title" id="fb-title"></h2></div></div>
-        <p class="sheet-sub" id="fb-text"></p>
-        <button id="btn-fb-yes" class="btn btn-main btn-shine"></button>
-        <button id="btn-fb-no" class="btn"></button>
-    </div></div>
+    <!-- Вызов босса в свободном забеге и итог боя -->
+    <div id="free-boss" class="modal duel-modal" data-mode="challenge" hidden>
+        <div class="duel-sheet" id="fb-sheet" role="dialog" aria-modal="true" aria-labelledby="fb-title">
+            <div class="duel-handle-hit" id="fb-handle" aria-hidden="true"><span class="duel-handle"></span></div>
+            <div class="duel-head">
+                <div class="duel-ava" id="fb-ph"></div>
+                <div class="duel-head-t">
+                    <p class="duel-label" id="fb-label"></p>
+                    <h2 class="duel-title" id="fb-title"></h2>
+                </div>
+            </div>
+            <p class="duel-text" id="fb-text"></p>
+            <div class="duel-actions">
+                <button id="btn-fb-yes" class="duel-btn duel-primary" type="button"></button>
+                <button id="btn-fb-no" class="duel-btn duel-secondary" type="button"></button>
+            </div>
+        </div>
+    </div>
     <section id="story-route" class="screen" aria-labelledby="route-title" hidden>
         <div class="route-page">
             <header class="route-nav"><span id="route-place"></span><button type="button" data-route-action="menu">В меню</button></header>
@@ -489,6 +594,5 @@
         </section>
     </div>
 
-    <script type="module" src="js/game.js"></script>
 </body>
 </html>

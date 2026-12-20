@@ -21,12 +21,15 @@ test('завершение сохраняет победу до сети и не
     const miss = async () => ({ status: 0, error: 'network' });
     const scope = { CHAPTERS, FIGHTERS, STORIES, STORY_ROUTES, bossEntry, prize: { online: true, event: miss, reward: miss },
         $: () => ({ style: {} }), tg: { haptic() {} }, fmt: String };
+    let checks = 0;
     const screen = { state: 'storyroute', profile, closeStoryRoute() {}, resetRun() {}, renderMenu() {},
+        checkPrizePlace() { checks++; },
         syncBossRewards() { return deliverBossRewards(profile, scope.prize, STORIES, () => {}); },
         show() {}, playArrival() {}, storyReward() {}, audio: { play() {}, music() {} } };
     const route = STORY_ROUTES[1].routes.find(r => r.id === 'station');
     await method('completeStoryRoute', scope).call(screen, STORIES[0], { route: route.id, outcome: 'paired' });
-    assert.ok(snapshots.filter(s => s.story === 1).every(s => s.bossSync?.[1]?.won), 'расчёт главы без сохранённого поручения');
+    assert.ok(snapshots.some(s => s.exam && s.bossSync?.[1]?.won && s.bossSync[1].air), 'финал записан до отправки');
+    assert.equal(checks, 1, 'место проверяется сразу, без перезапуска');
     assert.equal(save.usdt, 0, 'рубли до подтверждения сервера');
     assert.equal(save.bossPaid?.[1], undefined);
 });
@@ -42,6 +45,25 @@ function player(data = {}) {
             return true;
         } };
 }
+
+test('завершённый эфир из прошлой сборки: доставляем только недостающее подтверждение', async () => {
+    const wallet = player({ story: 3, exam: true, placeClaim: 'unverified', bossPaid: { 1: 1 },
+        storyRoutes: { 1: { route: 'station', outcome: 'paired' } },
+        bossSync: { 1: { started: true, runAck: true, won: true, bossAck: true, rewardAck: true } } });
+    restoreBossJournal(wallet, STORIES, STORY_ROUTES);
+    assert.ok(needsBossSync(wallet.data));
+    const received = [];
+    const api = { event: async event => {
+        received.push(event);
+        return received.length === 1 ? { status: 0 } : { status: 200, ok: true };
+    } };
+    await deliverBossRewards(wallet, api, STORIES);
+    const restarted = player(structuredClone(wallet.data));
+    await deliverBossRewards(restarted, api, STORIES);
+    assert.deepEqual(received, ['chapter:air', 'chapter:air']);
+    assert.equal(needsBossSync(restarted.data), false);
+    assert.equal(restarted.data.usdt, 100);
+});
 
 for (const stage of ['event', 'reward']) for (const lost of ['request', 'response']) {
     test(`три победы, потерян ${lost} на ${stage}, повтор после перезапуска`, async () => {

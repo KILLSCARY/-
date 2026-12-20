@@ -1,9 +1,27 @@
+/*
+  X-Content-Type-Options: nosniff
+
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 /models/*.glb
   Content-Type: model/gltf-binary
   Cache-Control: public, max-age=604800
 
+/models/hd/*
+  Cache-Control: public, max-age=604800
+
+/video/*
+  Cache-Control: public, max-age=604800
+
 /audio/*.m4a
   Content-Type: audio/mp4
+
+/audio/*.aac
+  Content-Type: audio/aac
 
 /textures/*
   Cache-Control: public, max-age=604800
@@ -12,13 +30,19 @@
   Cache-Control: public, max-age=604800
 
 /fonts/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=31536000, immutable
 
 /audio/*
   Cache-Control: public, max-age=604800
+
+/js/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
 
 /js/*
   Cache-Control: public, max-age=0, must-revalidate
 
 /css/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/scenes/*
   Cache-Control: public, max-age=0, must-revalidate

@@ -1,0 +1,392 @@
+/* Погоня за Наташей — компактный 3D HUD без нейрослопа (сетка 4px, Ink + #e3b456). */
+#chase-hud,
+.cm-morph-layer {
+  --cm-bg: rgba(11, 13, 20, 0.84);
+  --cm-line: rgba(238, 240, 245, 0.12);
+  --cm-line-2: rgba(238, 240, 245, 0.2);
+  --cm-text: #eef0f5;
+  --cm-text-2: #a5acb9;
+  --cm-muted: #767e91;
+  --cm-gold: #e3b456;
+  --cm-red: #e5484d;
+  --cm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: "Inter Tight", "Segoe UI", system-ui, sans-serif;
+  color: var(--cm-text);
+  -webkit-font-smoothing: antialiased;
+}
+#chase-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+}
+#chase-hud[hidden] { display: none; }
+
+.cm-top {
+  position: absolute;
+  top: calc(var(--tg-safe-top, 0px) + 62px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  transition: opacity 320ms var(--cm-ease), transform 320ms var(--cm-ease);
+}
+#chase-hud.is-warmup .cm-top {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+#chase-hud.is-morphing .cm-card,
+#chase-hud.is-morphing .cm-toast,
+#chase-hud.is-morphing .cm-cue {
+  opacity: 0 !important;
+}
+
+/* Левая компактная панель: цель погони, дистанция и 3 слота улик */
+.cm-card {
+  width: min(226px, calc(100% - 86px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cm-bg);
+  border: 1px solid var(--cm-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: opacity 280ms var(--cm-ease);
+}
+.cm-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 16px;
+}
+.cm-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-dist {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cm-gold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cm-goal {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--cm-text-2);
+}
+
+
+.cm-slots {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.cm-slot {
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(238, 240, 245, 0.05);
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cm-muted);
+  white-space: nowrap;
+  transition: background-color 240ms var(--cm-ease), border-color 240ms var(--cm-ease), color 240ms var(--cm-ease);
+}
+.cm-slot.is-next {
+  border-color: var(--cm-line-2);
+  color: var(--cm-text-2);
+}
+.cm-slot.is-got {
+  background: rgba(227, 180, 86, 0.16);
+  border-color: rgba(227, 180, 86, 0.36);
+  color: var(--cm-gold);
+}
+.cm-slot svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: none;
+  flex: none;
+}
+.cm-slot.is-got svg { display: block; }
+
+/* Правое живое PiP-окошко эфира Наташи (с мини-чатом стрима) */
+.cm-pip {
+  position: relative;
+  width: 78px;
+  height: 99px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0c0f16;
+  border: 1px solid var(--cm-line-2);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  transition: opacity 220ms var(--cm-ease);
+}
+#chase-hud.is-morphing .cm-pip { opacity: 0; }
+.cm-pip-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  opacity: 0;
+  transition: opacity 420ms var(--cm-ease);
+}
+.cm-pip-img.on { opacity: 1; }
+.cm-pip-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 8, 13, 0.56) 0%, rgba(7, 8, 13, 0) 28%, rgba(7, 8, 13, 0) 46%, rgba(7, 8, 13, 0.92) 100%);
+}
+.cm-pip-bar {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.cm-live {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--cm-red);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.cm-viewers {
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(7, 8, 13, 0.72);
+  font-size: 9px;
+  line-height: 16px;
+  color: var(--cm-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cm-pip-foot {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cm-pip-cap {
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 500;
+  color: var(--cm-text);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.cm-pip-chat {
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--cm-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(7, 8, 13, 0.64);
+}
+.cm-pip-chat b {
+  color: var(--cm-gold);
+  font-weight: 500;
+  margin-right: 3px;
+}
+
+/* Короткий баннер при подборе улики (чётко ниже PiP) */
+.cm-toast {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--tg-safe-top, 0px) + 168px);
+  transform: translate(-50%, 8px);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(17, 20, 28, 0.94);
+  border: 1px solid var(--cm-line-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--cm-text);
+  opacity: 0;
+  transition: opacity 220ms var(--cm-ease), transform 260ms var(--cm-ease);
+}
+.cm-toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.cm-toast b {
+  color: var(--cm-gold);
+  font-weight: 500;
+}
+
+/* Подсказка полосы, когда улика на дороге впереди */
+.cm-cue {
+  position: absolute;
+  left: 50%;
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 8px);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(11, 13, 20, 0.86);
+  border: 1px solid var(--cm-line-2);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--cm-text-2);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 220ms var(--cm-ease), transform 260ms var(--cm-ease);
+}
+.cm-cue.on { opacity: 1; transform: translate(-50%, 0); }
+.cm-cue b { color: var(--cm-gold); font-weight: 500; }
+
+/* Плавный кинематографичный морф PiP-эфира в полноэкранную трансляцию */
+.cm-morph-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms var(--cm-ease);
+}
+.cm-morph-layer.on { opacity: 1; pointer-events: auto; }
+.cm-morph-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 8, 13, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  opacity: 0;
+  transition: opacity 560ms var(--cm-ease);
+}
+.cm-morph-layer.expand .cm-morph-backdrop { opacity: 1; }
+
+.cm-morph-card {
+  position: fixed;
+  overflow: hidden;
+  background: #07080d;
+  border: 1px solid rgba(238, 240, 245, 0.16);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  will-change: transform, border-radius, opacity;
+  transition:
+    transform 680ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 680ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 480ms var(--cm-ease),
+    opacity 380ms var(--cm-ease);
+}
+.cm-morph-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+}
+.cm-morph-to {
+  opacity: 0;
+  transition: opacity 380ms var(--cm-ease) 320ms;
+}
+.cm-morph-layer.expand .cm-morph-to { opacity: 1; }
+.cm-morph-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 8, 13, 0.52) 0%, rgba(7, 8, 13, 0) 24%, rgba(7, 8, 13, 0) 48%, rgba(7, 8, 13, 0.96) 100%);
+}
+.cm-morph-badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: rgba(11, 13, 20, 0.76);
+  border: 1px solid rgba(238, 240, 245, 0.12);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cm-text);
+  opacity: 0;
+  transition: opacity 320ms var(--cm-ease) 160ms;
+}
+.cm-morph-layer.expand .cm-morph-badge { opacity: 1; }
+.cm-morph-badge i {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--cm-red);
+  color: #fff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+}
+.cm-morph-foot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 44px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--cm-text);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 320ms var(--cm-ease) 220ms, transform 360ms var(--cm-ease) 220ms;
+}
+.cm-morph-layer.expand .cm-morph-foot { opacity: 1; transform: none; }
+.cm-morph-layer.fadeout { opacity: 0; pointer-events: none; }
+
+body:has(#chase-hud:not([hidden])) #hud .ticker { visibility: hidden; }
+.cm-card { border-left: 2px solid var(--cm-gold); background: rgba(15, 17, 22, .94); }
+.cm-pip-chat { display: none; }
+.cm-goal { min-height: 16px; font-size: 12px; line-height: 16px; color: #e4e6ea; }
+@media (min-width: 700px) {
+  .cm-pip { width: 100px; height: 126px; }
+  .cm-pip-chat { display: block; }
+  .cm-toast { top: calc(var(--tg-safe-top, 0px) + 198px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chase-hud *, .cm-morph-layer, .cm-morph-layer * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
