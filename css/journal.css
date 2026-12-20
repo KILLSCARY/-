@@ -560,3 +560,198 @@
     }
     #journal .page-turn, #journal .ink-fleck { display: none; }
 }
+
+/* Воронка pmb-nss.com внутри комикса (кадры 08–11: калькулятор, бонусы, гарантия, возвратная бронь) */
+#journal #journal-page .steps { gap: 2px; }
+#journal #journal-page .steps i { max-width: none; }
+#journal #journal-book-top {
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--mint);
+    color: var(--ink);
+    font: 760 12.5px/1 var(--body);
+    white-space: nowrap;
+    box-shadow: 0 2px 0 #0b6f61;
+    transition: transform 0.1s ease;
+}
+#journal #journal-book-top:active { transform: translateY(2px); }
+#journal #journal-menu { margin-left: 0; }
+
+#journal .funnel-box {
+    padding: 2.8cqw 3.2cqw;
+    border-radius: 14px;
+    background: rgba(11, 27, 40, 0.94);
+    border: 1.5px solid rgba(94, 226, 199, 0.3);
+    box-shadow: 0 4px 0 #020b14;
+    margin-bottom: 2cqh;
+    font-variant-numeric: tabular-nums;
+}
+
+#journal .calc-tiers {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.8cqw;
+    margin-bottom: 2.4cqw;
+}
+
+#journal .tier {
+    min-height: 34px;
+    padding: 4px 2px;
+    border-radius: 8px;
+    background: #0d2131;
+    border: 1px solid rgba(132, 178, 192, 0.28);
+    color: #c5dde5;
+    font: 700 clamp(11px, 3.1cqw, 14px)/1 var(--body);
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+#journal .tier[aria-pressed="true"] {
+    background: var(--mint);
+    border-color: var(--mint);
+    color: var(--ink);
+}
+
+#journal .calc-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.8cqw;
+}
+
+#journal .calc-grid > div {
+    padding: 2.1cqw 1.6cqw;
+    border-radius: 10px;
+    background: #081824;
+    border: 1px solid rgba(132, 178, 192, 0.18);
+    text-align: center;
+}
+
+#journal .calc-grid span {
+    display: block;
+    font: 600 clamp(10px, 2.7cqw, 12px)/1.1 var(--body);
+    color: #93b5c2;
+    margin-bottom: 4px;
+}
+
+#journal .calc-grid b {
+    display: block;
+    font: 800 clamp(12px, 3.5cqw, 16px)/1.05 var(--display);
+    letter-spacing: -0.04em;
+    color: var(--mint);
+    white-space: nowrap;
+}
+
+#journal .calc-grid > div:last-child b {
+    color: var(--gold);
+}
+
+#journal .funnel-note {
+    margin: 2cqw 0 0;
+    text-align: center;
+    font: 550 clamp(10px, 2.65cqw, 12px)/1.2 var(--body);
+    color: #8aaab8;
+}
+
+#journal .bonus-box,
+#journal .guar-box {
+    display: grid;
+    gap: 2cqw;
+}
+
+#journal .bonus-row,
+#journal .guar-item {
+    display: grid;
+    gap: 2px;
+    padding: 2.2cqw 2.8cqw;
+    border-radius: 10px;
+    background: #081824;
+    border: 1px solid rgba(255, 207, 67, 0.24);
+}
+
+#journal .guar-item {
+    border-color: rgba(66, 227, 194, 0.28);
+}
+
+#journal .bonus-row b {
+    font: 760 clamp(12px, 3.3cqw, 14.5px)/1.1 var(--body);
+    color: var(--gold);
+}
+
+#journal .guar-item b {
+    font: 760 clamp(12px, 3.3cqw, 14.5px)/1.1 var(--body);
+    color: var(--mint);
+}
+
+#journal .bonus-row span,
+#journal .guar-item span {
+    font: 560 clamp(12px, 3.2cqw, 14px)/1.28 var(--body);
+    color: #dce9ef;
+}
+
+#journal .big.ghost {
+    background: #132838;
+    color: #eef7fa;
+    box-shadow: inset 0 1px 0 rgba(167, 212, 224, 0.25), 0 5px 0 #081520, 0 7px 0 3px #010817;
+}
+
+#journal .offer-stack {
+    display: grid;
+    gap: 2cqw;
+}
+
+#journal .offer-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2.4cqw;
+    padding: 0 1cqw;
+}
+
+#journal .offer-sub {
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: #112434;
+    border: 1.5px solid rgba(126, 178, 194, 0.34);
+    color: #ecf6fa;
+    font: 700 clamp(12px, 3.3cqw, 14.5px)/1.1 var(--body);
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, transform 0.1s ease;
+}
+
+#journal .offer-sub:active { transform: translateY(2px); }
+
+#journal .offer-next {
+    min-height: 38px;
+    padding: 4px 10px;
+    color: #b7d2dd;
+    font: 650 clamp(12px, 3.3cqw, 14px)/1.15 var(--body);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+#journal .offer-next svg {
+    width: 15px;
+    stroke-width: 2.6;
+}
+
+#journal #journal-page[data-art="19"] .art img,
+#journal #journal-page[data-art="20"] .art img,
+#journal #journal-page[data-art="21"] .art img,
+#journal #journal-page[data-art="22"] .art img {
+    object-position: center 12%;
+}
+
+@media (max-height: 650px) {
+    #journal .funnel-box { padding: 2cqw 2.6cqw; margin-bottom: 1.4cqh; }
+    #journal .tier { min-height: 30px; }
+    #journal .offer-sub { min-height: 38px; }
+    #journal .offer-next { min-height: 32px; }
+}

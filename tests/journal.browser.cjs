@@ -76,6 +76,12 @@ async function scenario(browser, { width, height, hold, replay }) {
         await tap(replay ? "#journal-vault" : "#journal-trade");
         if (replay) { await vault(); await trade(); }
         else { await trade(); await vault(); }
+        // Воронка pmb-nss.com: калькулятор (08) → бонусы (09) → гарантия (10) → бронь (11)
+        await tap('#journal [data-tier="300k"]');
+        await next();
+        await next();
+        await next();
+        await next();
         await tap("#journal-edit");
         await next();
         await page.locator("#journal .road").waitFor();
@@ -86,7 +92,7 @@ async function scenario(browser, { width, height, hold, replay }) {
         if (hold) {
             await page.locator("#journal-status").waitFor();
             await page.locator("#journal-retry").waitFor({timeout: 20000});
-            assert.equal(await page.locator("#journal-pg").textContent(), "08");
+            assert.equal(await page.locator("#journal-pg").textContent(), "12");
             await page.keyboard.press("ArrowRight");
             release();
         }

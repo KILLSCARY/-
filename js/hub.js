@@ -11,6 +11,7 @@ import { renderShift, renderPromos } from "./city.js";
 import { CityMap, runDistrict } from "./map.js";
 import { Learn } from "./learn.js";
 import { openPmbAnketa, formatAnketaPairs } from "./anketa.js";
+import { openBookingSheet, openDetailsSheet } from "./pmb-offer.js";
 import { questList, questClaim, questClaimBonus, questReady } from "./quests.mjs";
 import { achList, achReady, achClaim } from "./achievements.mjs";
 import { DAILY_QUESTS, CHARACTERS, SOON_HEROES, HERO_PRICES, HERO_PERKS, BOOSTS, UPGRADES, CASES, RARITY, APPEAL_PRICE, CASE_ITEM_ART, USDT_TIERS, RARITY_TITLE, LINKS, CLIENT_TYPES, HERO_SKILLS, HERO_UNLOCKS, BETA_ALL_HEROES, BETA_TEST_BUTTONS, CHAPTER_BOSSES, DAILY, SETS, NS_STORE_URL, BOOST_LIMIT, GORILLA, FIGHTERS, STORIES, CARD_SHOP, HERO_FIGHT, FIGHT } from "./config.js";
@@ -68,7 +69,7 @@ export class Hub {
             if (daily.hidden || daily.contains(e.target)) return;
             // Не перехватываем фокус, если поверх открыта анкета или другая модалка
             const pmb = document.getElementById("pmb-anketa");
-            if ((pmb && !pmb.hidden) || this.introOpen) return;
+            if ((pmb && !pmb.hidden) || document.getElementById("pmb-offer-modal") || this.introOpen) return;
             $("btn-daily").focus({ preventScroll: true });
         });
         for (const b of document.querySelectorAll("[data-back]")) b.onclick = () => this.back();
@@ -127,6 +128,8 @@ export class Hub {
     }
 
     back() {
+        const offer = document.getElementById("pmb-offer-modal");
+        if (offer) { offer.querySelector("[data-pmb-close]")?.click(); return; }
         const pmb = document.getElementById("pmb-anketa");
         if (pmb && !pmb.hidden) return;
         if (!$("lead").hidden) { $("btn-lead-x").click(); return; }
@@ -256,7 +259,7 @@ export class Hub {
         const comicDone = !!p.data.introSeen;
         const progress = comicDone ? 100 : 0;
         $("chap-name").textContent = comicDone ? "Чей миллион? · Пройдено" : "Комикс «Чей миллион?»";
-        $("chap-num").textContent = comicDone ? "8 / 8" : "0 / 8";
+        $("chap-num").textContent = comicDone ? "12 / 12" : "0 / 12";
         $("chap-bar").style.width = progress + "%";
         // плитки главной
         // плитка карты: в каком районе сейчас забег
@@ -272,7 +275,7 @@ export class Hub {
         $("tile-heroes-sub").textContent = hero?.name ?? "";
         $("tile-heroes-thumb").style.backgroundImage = hero?.portrait ? `url('${hero.portrait}')` : "none";
         $("tile-chap-name").textContent = "Комикс";
-        $("tile-chap-sub").textContent = comicDone ? "Пересмотреть · 8 кадров" : "Открыть · 8 кадров";
+        $("tile-chap-sub").textContent = comicDone ? "Пересмотреть · 12 кадров" : "Открыть · 12 кадров";
         $("tile-chap-bar").style.width = progress + "%";
         $("tile-earned").textContent = `${fmt(p.data.earned || 0)} золота`;
         document.querySelector(".hub").dataset.tab = this.current;
@@ -300,6 +303,14 @@ export class Hub {
         if (action === "run" && (journal.preparing || this.game.heroLoading)) return;
         let profileReady;
         try {
+            if (action === "anketa") {
+                const d = this.p.data;
+                if (!d.introSeen) {
+                    d.introSeen = true;
+                    this.p.save();
+                    this.render();
+                }
+            }
             if (action === "run") {
                 journal.preparing = true;
                 profileReady = this.p.ready;
@@ -310,6 +321,14 @@ export class Hub {
             // закрыть журнал и отменить старт без изменения профиля и бустов.
             journal.starting = true;
             if (this.current !== "run") this.tab("run");
+            if (action === "anketa") {
+                const d = this.p.data;
+                if (!d.introSeen) {
+                    d.introSeen = true;
+                    this.p.save();
+                    this.render();
+                }
+            }
             if (action === "run") {
                 await this.game.start({ fromJournal: true, profileReady });
                 if (this.game.state !== "playing" && this.game.state !== "paused") {
@@ -333,7 +352,8 @@ export class Hub {
             if (activeJournal === journal && journal.starting) {
                 journal.destroy();
                 this.game.wakeLoop();
-                if (action === "menu") this.showDaily();
+                if (action === "anketa") this.razbor("Из комикса");
+                else if (action === "menu") this.showDaily();
             }
         }
     }
@@ -663,15 +683,19 @@ export class Hub {
         const d = this.p.data;
         const done = !!d.introSeen;
         $("chapter-list").innerHTML = `<article class="air-story is-comic">
-            <img src="img/comic/fs_12_team_launch.jpg" alt="Комикс с Павлом Инаковым и Спиди">
+            <img src="img/comic/fs_21_booking_ticket.jpg" alt="Комикс с Павлом Инаковым и Спиди">
             <div>
-                <h3>${done ? "Чей миллион? · Пройдено" : "Чей миллион? · 8 кадров"}</h3>
-                <p>Раскрой чек Наташи, найди деньги Никиты в сейфе и выходи на старт. Свайп вправо запустит забег.</p>
+                <h3>${done ? "Чей миллион? · Пройдено" : "Чей миллион? · 12 кадров"}</h3>
+                <p>Раскрой чек Наташи, разбери арбитраж MOEX ↔ Forex, посчитай траекторию капитала и бонусы потока.</p>
             </div>
-            <button type="button" class="btn btn-main" id="chapter-play">${done ? "Пересмотреть комикс с Пашей" : "Открыть комикс с Пашей"}</button>
+            <button type="button" class="btn btn-comic-gold" id="chapter-play">${done ? "Пересмотреть комикс с Пашей" : "Открыть комикс с Пашей"}</button>
+            <button type="button" class="btn btn-mint" id="chapter-book">Внести возвратную бронь · 9 900 ₽</button>
+            <button type="button" class="btn" id="chapter-details">Подробнее о курсе</button>
             <button type="button" class="btn" id="chapter-scanner" ${this.game.heroLoading ? "disabled" : ""}>Бонус · 3D-Сканер Павла</button>
         </article>`;
         $("chapter-play").onclick = () => this.playIntro();
+        $("chapter-book").onclick = () => openBookingSheet();
+        $("chapter-details").onclick = () => openDetailsSheet({ onAnketa: () => this.razbor("Из раздела Комикс") });
         $("chapter-scanner").onclick = () => {
             if (this.game.heroLoading || this.game.state !== "menu") return;
             this.tab("run");

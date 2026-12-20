@@ -85,6 +85,17 @@ async function check(browser, width, height, reduce) {
         await swipe("#journal-fee");
         assert.match(await content(".cost"), /280₽/);
         await next();
+        // Воронка pmb-nss.com (08..11): проверяем вёрстку без обрезаний и наложения баббла на лица
+        await tap('[data-tier="300k"]');
+        assert.match(await content(".calc-grid"), /60000₽/);
+        await checkScreen();
+        await next();
+        await checkScreen();
+        await next();
+        await checkScreen();
+        await next();
+        await checkScreen();
+        await next();
         await swipe("#journal-edit");
         assert.match(await content(".draft"), /280₽/);
         assert.doesNotMatch(await content(".draft"), /заработалмиллион/);

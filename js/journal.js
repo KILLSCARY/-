@@ -1,3 +1,5 @@
+import { CALC_TIERS, openBookingSheet, openDetailsSheet } from "./pmb-offer.js";
+
 const COVER = `<main id="journal-page" aria-label="Чей миллион? Интерактивный комикс">
 <div class="art"><img id="journal-scene" alt="Наташа протягивает Спиди телефон с графиком золота" src="img/comic/fs_1_natasha.jpg">
 <svg class="ink-light" viewBox="0 0 720 1280" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
@@ -13,9 +15,10 @@ const COVER = `<main id="journal-page" aria-label="Чей миллион? Инт
 </svg></div>
 <div class="dots"></div><div id="journal-art-note" role="status" hidden></div>
 <header><button id="journal-prev" aria-label="Назад" hidden><svg viewBox="0 0 30 24"><path d="M25 12H4M14 2 4 12l10 10"/></svg></button>
-<div class="issue"><span id="journal-pg">01</span><span class="slash">/</span>08</div>
-<div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="issue"><span id="journal-pg">01</span><span class="slash">/</span>12</div>
+<div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <button id="journal-skip">К чеку <svg viewBox="0 0 22 20"><path d="m3 4 6 6-6 6m8-12 6 6-6 6"/></svg></button>
+<button type="button" id="journal-book-top" hidden>Бронь</button>
 <button type="button" id="journal-menu">В меню</button>
 </header>
 <h1 class="cover"><span>Лёгкие</span><strong>деньги?</strong></h1>
@@ -67,10 +70,15 @@ const ART = {
     10: ["img/comic/fs_10_swap_shield.jpg", "Светящийся щит защищает героев от молний"],
     11: ["img/comic/fs_11_natasha_busted.jpg", "Наташа уходит, ветер разносит её бумаги"],
     12: ["img/comic/fs_12_team_launch.jpg", "Спиди на старте набережной Москва-Сити"],
+    19: ["img/comic/fs_19_growth_calc.jpg", "Павел и Спиди разбирают траекторию роста капитала над Москва-Сити"],
+    20: ["img/comic/fs_20_bonuses_gift.jpg", "Павел передаёт Спиди набор бонусов потока"],
+    21: ["img/comic/fs_21_booking_ticket.jpg", "Павел протягивает билет на поток «Покоритель Московской Биржи»"],
+    22: ["img/comic/fs_22_guarantee_handshake.jpg", "Павел и Спиди жмут руки над щитом 100% гарантии"],
 };
 
-const TRADE_FIRST = [1, 2, 11, 7, 8, 10, 9, 12];
-const VAULT_FIRST = [1, 2, 11, 7, 9, 8, 10, 12];
+const TRADE_FIRST = [1, 2, 11, 7, 8, 10, 9, 19, 20, 22, 21, 12];
+const VAULT_FIRST = [1, 2, 11, 7, 9, 8, 10, 19, 20, 22, 21, 12];
+const LAST_INDEX = TRADE_FIRST.length - 1;
 const arrow = '<svg aria-hidden="true" viewBox="0 0 30 24"><path d="M4 12h21M16 3l9 9-9 9"/></svg>';
 const chevron = '<svg aria-hidden="true" viewBox="0 0 30 24"><path d="M9 3l10 9-10 9"/></svg>';
 const zap = '<svg aria-hidden="true" viewBox="0 0 30 34" fill="currentColor"><path d="M20 1 3 19h11l-3 14 16-20H16Z"/></svg>';
@@ -85,7 +93,7 @@ function draft(text, editable = false) {
     return `<div class="message"><div class="from"><i>М</i><b>Мама</b><em>Черновик</em></div><div class="draft"${action}><span>Мам, <strong>${text}</strong></span></div></div>`;
 }
 
-export function showJournal({ onRun, onMenu }) {
+export function showJournal({ onRun, onMenu, onAnketa }) {
     const root = document.createElement('div');
     const listeners = new AbortController();
     const on = (name, handler) => root.addEventListener(name, handler, { signal: listeners.signal });
@@ -108,7 +116,7 @@ export function showJournal({ onRun, onMenu }) {
     const steps = [...root.querySelectorAll('.steps i')];
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let order = TRADE_FIRST, index = 0, vote = '', revealed = false;
-    let quotes = new Set(), paid = false, vaultOpen = false, ending = 'letter';
+    let quotes = new Set(), paid = false, vaultOpen = false, ending = 'letter', calcTier = '100k';
     const rejected = new Set();
     let found = false, revision = 0, pendingHint, outroTimer, finishOutro;
     let outro = Promise.resolve();
@@ -185,6 +193,7 @@ export function showJournal({ onRun, onMenu }) {
         basePanel.hidden = extra;
         get('prev').hidden = index === 0;
         get('skip').hidden = index !== 0;
+        get('book-top').hidden = index === 0;
         get('pg').textContent = String(index + 1).padStart(2, '0');
         steps.forEach((s, i) => s.className = i === index ? 'active' : i < index ? 'finished' : '');
         page.scrollTop = 0;
@@ -195,7 +204,7 @@ export function showJournal({ onRun, onMenu }) {
             if (index === 0) forecast();
             else receipt();
         } else {
-            ({ 11: papers, 7: night, 8: scanner, 10: shield, 9: vault, 12: lastPage })[id]();
+            ({ 11: papers, 7: night, 8: scanner, 10: shield, 9: vault, 19: growthCalc, 20: bonuses, 22: guarantee, 21: booking, 12: lastPage })[id]();
             entrance(talk, 45);
             entrance(play, 100);
         }
@@ -211,6 +220,7 @@ export function showJournal({ onRun, onMenu }) {
         get('art-note').hidden = true;
         get('prev').hidden = index === 0;
         get('skip').hidden = index !== 0;
+        get('book-top').hidden = index === 0;
     }
     async function go(next) {
         if (next < 0 || next >= order.length || requestedRun || requestedMenu) return;
@@ -250,7 +260,7 @@ export function showJournal({ onRun, onMenu }) {
             cancelPage();
             return;
         }
-        if (index === 7 && ending !== 'letter') {
+        if (index === LAST_INDEX && ending !== 'letter') {
             ending = ending === 'road' ? 'fixed' : 'letter';
             lastPage();
             focusPage();
@@ -324,19 +334,19 @@ export function showJournal({ onRun, onMenu }) {
         label('Бах!', 'bolt');
         if (paid) {
             speak('Спиди', 'После комиссии сделка принесла <mark>280 ₽.</mark> ' +
-                (order === VAULT_FIRST ? 'Надо исправить сообщение!' : 'А чей тогда миллион?'), 'right');
+                (order === VAULT_FIRST ? 'Сколько это даст за год?' : 'А чей тогда миллион?'), 'right');
         } else {
             speak('Павел', 'За ночь ничего не списали. Смахни <mark>комиссию</mark> и посмотри, сколько осталось.');
         }
         play.innerHTML = `<div class="cost">
             <div><span>${paid ? '320 ₽ − 40 ₽' : 'До расходов'}</span><b>${paid ? '+280 ₽' : '+320 ₽'}</b></div>
             <div><span>Перенос на ночь</span><b>0 ₽</b></div></div>` +
-            (paid ? button(order === VAULT_FIRST ? 'Исправить сообщение' : 'Заглянуть в сейф') :
+            (paid ? button(order === VAULT_FIRST ? 'Посчитать рост капитала' : 'Заглянуть в сейф') :
                 `<button type="button" class="charge" id="journal-fee">${zap}<span>Комиссия</span><b>−40 ₽</b>${arrow}</button>`);
     }
     function vault() {
         if (vaultOpen) speak('Спиди', 'На счёте <mark>100 000 ₽</mark> Никиты и 900 000 ₽ фирмы. ' +
-            (order === VAULT_FIRST ? 'А что принесла сделка?' : 'Вот откуда миллион!'), 'right');
+            (order === VAULT_FIRST ? 'А что принесла сделка?' : 'Сколько это даст за год?'), 'right');
         else speak('Павел', 'Миллион был на счёте <mark>до сделки.</mark> Найди слиток Никиты с буквой «Н».');
         const shelf = vaultOpen ? '<span>Никита · 100 000 ₽</span><span>Фирма · 900 000 ₽</span>' : '<span>1 слиток = 100 000 ₽</span><b>× 10</b>';
         const bars = Array.from({ length: 10 }, (_, i) => {
@@ -344,7 +354,52 @@ export function showJournal({ onRun, onMenu }) {
             return `<button type="button" class="ingot ${vaultOpen ? i === barPos ? 'mine' : 'faded' : ''}" data-i="${i}" aria-label="Слиток ${letter}" ${vaultOpen ? 'disabled' : ''}><i>${letter}</i></button>`;
         }).join('');
         play.innerHTML = `<div class="safe"><div class="vault-head">${shelf}</div><div class="bars">${bars}</div></div>` +
-            (vaultOpen ? button(order === VAULT_FIRST ? 'Проверить сделку' : 'Исправить сообщение') : '<div class="readout">Н — Никита　·　Ф — фирма</div>');
+            (vaultOpen ? button(order === VAULT_FIRST ? 'Проверить сделку' : 'Посчитать рост капитала') : '<div class="readout">Н — Никита　·　Ф — фирма</div>');
+    }
+    function growthCalc() {
+        const tier = CALC_TIERS.find(t => t.id === calcTier) || CALC_TIERS[1];
+        speak('Павел', 'Сделки идут каждый день без угадайки. Выбери старт и глянь <mark>расчёт +20%/мес.</mark>');
+        const chips = CALC_TIERS.map(t =>
+            `<button type="button" class="tier" data-tier="${t.id}" aria-pressed="${String(t.id === tier.id)}">${t.label}</button>`
+        ).join('');
+        play.innerHTML = `<div class="funnel-box calc-box">
+            <div class="calc-tiers" role="group" aria-label="Стартовый капитал">${chips}</div>
+            <div class="calc-grid">
+                <div><span>В месяц</span><b>${tier.month}</b></div>
+                <div><span>За 1 год</span><b>${tier.year1}</b></div>
+                <div><span>За 2 года</span><b>${tier.year2}</b></div>
+            </div>
+            <p class="funnel-note">Модель с реинвестом · до расходов и налогов</p>
+        </div>` + button('Бонусы потока');
+    }
+    function bonuses() {
+        speak('Павел', 'На поток всего <mark>900 мест.</mark> Чем раньше займёшь очередь — тем жирнее бонусы.');
+        play.innerHTML = `<div class="funnel-box bonus-box">
+            <div class="bonus-row"><b>1–100 место</b><span>D3, ежовик, анирацетам и любая книга Павла</span></div>
+            <div class="bonus-row"><b>101–300 место</b><span>Витамин D3, ежовик и курс в подарок к тарифу</span></div>
+        </div>
+        <div class="twins">
+            <button type="button" class="big ghost" id="journal-details">Подробнее</button>
+            <button type="button" class="big primary" id="journal-forward"><span>Гарантия</span>${arrow}</button>
+        </div>`;
+    }
+    function guarantee() {
+        speak('Павел', 'Делаешь по инструкции, повторяешь за нами — а плюса нет? <mark>Вернём 100% оплаты.</mark>', 'middle');
+        play.innerHTML = `<div class="funnel-box guar-box">
+            <div class="guar-item"><b>7 модулей · 3 месяца</b><span>Практика с командой · первые сделки на 7–10 день</span></div>
+            <div class="guar-item"><b>Бронь 9 900 ₽</b><span>Идёт в счёт курса · возвратная даже после созвона</span></div>
+        </div>` + button('Занять место');
+    }
+    function booking() {
+        speak('Спиди', 'Никакой угадайки — только система, софт и связи НСС. <mark>Забираем место?</mark>', 'right');
+        play.innerHTML = `<div class="offer-stack">
+            <button type="button" class="big sea" id="journal-book"><span>Внести бронь · 9 900 ₽</span>${arrow}</button>
+            <div class="offer-row">
+                <button type="button" class="offer-sub" id="journal-details">Подробнее</button>
+                <button type="button" class="offer-sub" id="journal-anketa">Анкета · +2 500 NSS</button>
+            </div>
+            <button type="button" class="offer-next" id="journal-forward"><span>Исправить черновик Никиты и бежать</span>${arrow}</button>
+        </div>`;
     }
     function lastPage() {
         cancelDrag();
@@ -367,6 +422,13 @@ export function showJournal({ onRun, onMenu }) {
         cancelDrag();
         cancelPage();
         onMenu();
+    }
+    function anketa() {
+        if (requestedRun || requestedMenu || destroyed) return;
+        requestedMenu = true;
+        cancelDrag();
+        cancelPage();
+        (onAnketa || onMenu)();
     }
     function run() {
         if (requestedRun || requestedMenu || destroyed || ending !== 'road') return;
@@ -411,12 +473,28 @@ export function showJournal({ onRun, onMenu }) {
     function act(target, keyboard = false) {
         if (!target || destroyed) return;
         if (target === get('menu')) return menu();
+        if (target === get('book-top') || target === get('book')) {
+            openBookingSheet();
+            return;
+        }
+        if (target === get('details')) {
+            openDetailsSheet({ onAnketa: () => anketa() });
+            return;
+        }
+        if (target === get('anketa')) return anketa();
         if (requestedRun || requestedMenu) return;
         if (target === get('prev')) return back();
         if (target === get('skip') || target === get('check')) return go(1);
         if (target === get('again')) return go(2);
+        if (target.hasAttribute('data-tier')) {
+            calcTier = target.dataset.tier;
+            growthCalc();
+            for (const b of play.querySelectorAll('.calc-grid b')) entrance(b);
+            play.querySelector(`[data-tier="${calcTier}"]`)?.focus({ preventScroll: true });
+            return;
+        }
         if (target === get('forward')) {
-            if (index !== 7) return go(index + 1);
+            if (index !== LAST_INDEX) return go(index + 1);
             ending = 'road';
             lastPage();
             entrance($('.road'));
@@ -555,6 +633,7 @@ export function showJournal({ onRun, onMenu }) {
         if (drag?.id === event.pointerId) cancelDrag();
     });
     on('keydown', event => {
+        if (document.getElementById('pmb-offer-modal')) return;
         event.stopPropagation();
         if (event.key === 'Escape' || event.key === 'Backspace') {
             event.preventDefault();
@@ -570,7 +649,7 @@ export function showJournal({ onRun, onMenu }) {
             if (event.key === 'ArrowLeft' && (index > 0 || page.hasAttribute('aria-busy'))) {
                 event.preventDefault();
                 back();
-            } else if (event.key === 'ArrowRight' && ending === 'road' && index === 7) {
+            } else if (event.key === 'ArrowRight' && ending === 'road' && index === LAST_INDEX) {
                 event.preventDefault();
                 run();
             } else if (event.key === 'ArrowRight' && index === 0) {
@@ -613,6 +692,7 @@ export function showJournal({ onRun, onMenu }) {
             finishOutro?.();
             cancelDrag();
             const restore = root.contains(document.activeElement);
+            document.getElementById('pmb-offer-modal')?.remove();
             root.remove();
             if (restore && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
         },

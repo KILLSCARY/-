@@ -32,6 +32,10 @@ async function scenario(browser, hold) {
         await tap('#journal-forward');
         await tap('[aria-label="Слиток Н"]');
         await tap('#journal-forward');
+        await tap('#journal-forward');
+        await tap('#journal-forward');
+        await tap('#journal-forward');
+        await tap('#journal-forward');
         await tap('#journal-edit');
         await tap('#journal-forward');
         await page.waitForFunction(() => window.game?.hub && !game.heroLoading && !document.getElementById("boot"), null, { timeout: 45000 });

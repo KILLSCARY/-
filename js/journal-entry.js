@@ -38,12 +38,17 @@ export function openJournal() {
         clearTimeout(watchdog);
         if (delayed) session.slow();
         else {
-            timer = setTimeout(() => view.setStatus(action === "run" ? "Готовим трассу…" : "Открываем меню…"), 350);
+            const msg = action === "run" ? "Готовим трассу…" : action === "anketa" ? "Открываем анкету…" : "Открываем меню…";
+            timer = setTimeout(() => view.setStatus(msg), 350);
             watchdog = setTimeout(session.slow, 15000);
         }
         session.ready?.();
     };
-    view = showJournal({ onRun: () => choose("run"), onMenu: () => choose("menu") });
+    view = showJournal({
+        onRun: () => choose("run"),
+        onMenu: () => choose("menu"),
+        onAnketa: () => choose("anketa"),
+    });
     activeJournal = session;
     return session;
 }

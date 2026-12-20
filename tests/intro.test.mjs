@@ -62,13 +62,27 @@ test('сканер складывает результаты трёх сдело
     assert.equal(total, 57000);
 });
 
-test('единый комикс-интро и ачивки 3D-раннера подключены, ачивки начисляются ровно один раз', async () => {
+test('единый комикс-интро, воронка pmb-nss.com и ачивки 3D-раннера подключены, ачивки начисляются ровно один раз', async () => {
     const { showJournal } = await import('../js/journal.js');
+    const { PMB_LINKS, CALC_TIERS, PMB_MODULES, openBookingSheet, openDetailsSheet } = await import('../js/pmb-offer.js');
     assert.equal(typeof showJournal, 'function');
+    assert.equal(typeof openBookingSheet, 'function');
+    assert.equal(typeof openDetailsSheet, 'function');
+    assert.equal(CALC_TIERS.length, 4);
+    assert.equal(PMB_MODULES.length, 7);
+    assert.match(PMB_LINKS.yookassa, /^https:\/\/yookassa\.ru\//);
+    assert.match(PMB_LINKS.lava, /^https:\/\/app\.lava\.top\//);
+    assert.match(PMB_LINKS.supbot, /nss_supbot/);
     const html = await read('../index.html');
     assert.match(html, /css\/journal\.css/);
+    assert.match(html, /css\/pmb-offer\.css/);
     const journal = await read('../js/journal.js');
-    for (const art of ['fs_1_natasha.jpg', 'fs_2_pavel_entry.jpg', 'fs_11_natasha_busted.jpg', 'fs_7_night_chaos.jpg', 'fs_8_scanner_screen.jpg', 'fs_10_swap_shield.jpg', 'fs_9_prop_vault.jpg', 'fs_12_team_launch.jpg']) {
+    for (const art of [
+        'fs_1_natasha.jpg', 'fs_2_pavel_entry.jpg', 'fs_11_natasha_busted.jpg', 'fs_7_night_chaos.jpg',
+        'fs_8_scanner_screen.jpg', 'fs_10_swap_shield.jpg', 'fs_9_prop_vault.jpg',
+        'fs_19_growth_calc.jpg', 'fs_20_bonuses_gift.jpg', 'fs_22_guarantee_handshake.jpg', 'fs_21_booking_ticket.jpg',
+        'fs_12_team_launch.jpg',
+    ]) {
         assert.ok(journal.includes(art), art);
         await assert.doesNotReject(read(`../img/comic/${art}`));
     }

@@ -1,0 +1,414 @@
+/* Шторки воронки pmb-nss.com («Внести возвратную бронь» и «Подробнее о программе»).
+   Работают поверх комикса (#journal, z-index 1100) и поверх меню (#menu). */
+
+#pmb-offer-modal,
+#pmb-offer-modal * {
+    box-sizing: border-box;
+}
+
+:where(#pmb-offer-modal button) {
+    appearance: none;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#pmb-offer-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1250;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 16px 12px max(16px, env(safe-area-inset-bottom, 0px));
+    background: rgba(4, 10, 17, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-family: 'Inter Tight', system-ui, -apple-system, sans-serif;
+    color: #f3f6f8;
+    text-align: left;
+}
+
+@media (min-height: 700px) and (min-width: 520px) {
+    #pmb-offer-modal {
+        align-items: center;
+    }
+}
+
+.pmb-sh-card {
+    width: min(100%, 428px);
+    max-height: min(88dvh, 720px);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 16px 16px;
+    border-radius: 18px;
+    background: #0b141e;
+    border: 1px solid rgba(132, 172, 186, 0.24);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    animation: pmb-sh-in 0.2s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+.pmb-sh-card.is-tall {
+    max-height: min(90dvh, 760px);
+}
+
+@keyframes pmb-sh-in {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.pmb-sh-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.pmb-sh-kicker {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5ee2c7;
+    margin-bottom: 4px;
+}
+
+.pmb-sh-head h3 {
+    margin: 0;
+    font-family: 'Unbounded', 'Inter Tight', sans-serif;
+    font-size: 16.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-transform: none;
+    letter-spacing: -0.01em;
+    color: #f7fafc;
+}
+
+.pmb-sh-x {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: #13212f;
+    border: 1px solid rgba(132, 172, 186, 0.22);
+    color: #d6e2e8;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.pmb-sh-x:hover {
+    background: #1a2c3d;
+}
+
+.pmb-sh-x svg,
+.pmb-sh-safe svg,
+.pmb-sh-pay svg,
+.pmb-sh-mint svg,
+.pmb-sh-ghost svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+}
+
+.pmb-sh-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #101d2b;
+    border: 1px solid rgba(94, 226, 199, 0.22);
+}
+
+.pmb-sh-price {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #6ce6d4;
+    line-height: 1;
+}
+
+.pmb-sh-price-row span {
+    font-size: 13px;
+    color: #9cb2be;
+}
+
+.pmb-sh-lead {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #c5d4dc;
+}
+
+.pmb-sh-safe {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: rgba(66, 227, 194, 0.08);
+    border: 1px solid rgba(66, 227, 194, 0.26);
+    font-size: 13px;
+    line-height: 1.4;
+    color: #d7f2ec;
+}
+
+.pmb-sh-safe svg {
+    color: #5ee2c7;
+    margin-top: 2px;
+}
+
+.pmb-sh-safe b {
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.pmb-sh-pays {
+    display: grid;
+    gap: 10px;
+}
+
+.pmb-sh-pay {
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    text-align: left;
+    background: #12202e;
+    border: 1px solid rgba(132, 172, 186, 0.26);
+    color: #f3f6f8;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.pmb-sh-pay span {
+    display: grid;
+    gap: 2px;
+}
+
+.pmb-sh-pay b {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.pmb-sh-pay small {
+    font-size: 12px;
+    color: #9bb1bd;
+    line-height: 1.25;
+}
+
+.pmb-sh-pay.is-mint {
+    background: #5ee2c7;
+    border-color: #5ee2c7;
+    color: #06141d;
+}
+
+.pmb-sh-pay.is-mint small {
+    color: rgba(6, 20, 29, 0.78);
+}
+
+.pmb-sh-pay:active,
+.pmb-sh-mint:active,
+.pmb-sh-ghost:active {
+    transform: translateY(1px);
+}
+
+.pmb-sh-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(132, 172, 186, 0.16);
+    font-size: 12.5px;
+    color: #99aeb9;
+}
+
+.pmb-sh-bot {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(94, 226, 199, 0.12);
+    color: #6ce6d4;
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.pmb-sh-scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: grid;
+    gap: 14px;
+    padding-right: 4px;
+    min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(132, 172, 186, 0.32) transparent;
+}
+
+.pmb-sh-sec {
+    display: grid;
+    gap: 8px;
+}
+
+.pmb-sh-sec-t {
+    font-size: 13px;
+    font-weight: 600;
+    color: #9cb2be;
+}
+
+.pmb-sh-mods {
+    display: grid;
+    gap: 8px;
+}
+
+.pmb-sh-mod {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 10px;
+    align-items: start;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #101d2b;
+    border: 1px solid rgba(132, 172, 186, 0.16);
+}
+
+.pmb-sh-mod i {
+    font-style: normal;
+    font-family: 'Unbounded', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #5ee2c7;
+    padding-top: 2px;
+}
+
+.pmb-sh-mod b {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #f3f7fa;
+    margin-bottom: 3px;
+}
+
+.pmb-sh-mod p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #a6bac5;
+}
+
+.pmb-sh-bonuses {
+    display: grid;
+    gap: 8px;
+}
+
+.pmb-sh-bonuses > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #101d2b;
+    border: 1px solid rgba(255, 207, 67, 0.22);
+    font-variant-numeric: tabular-nums;
+}
+
+.pmb-sh-bonuses b {
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffcf43;
+}
+
+.pmb-sh-bonuses span {
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: #cfdde4;
+}
+
+.pmb-sh-sticky {
+    display: grid;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(132, 172, 186, 0.16);
+}
+
+.pmb-sh-mint {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: #5ee2c7;
+    color: #06141d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.pmb-sh-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pmb-sh-ghost {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 10px;
+    background: #12202e;
+    border: 1px solid rgba(132, 172, 186, 0.22);
+    color: #d6e4eb;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.pmb-sh-ghost svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Кнопки воронки в разделе меню «Комикс» (чёткая пара: золотой комикс + мятная бронь pmb-nss.com) */
+.btn-comic-gold {
+    background: #ffcf43 !important;
+    color: #07131e !important;
+    border-color: #ffcf43 !important;
+    font-weight: 700;
+}
+
+.btn-mint {
+    background: #5ee2c7 !important;
+    color: #06141d !important;
+    border-color: #5ee2c7 !important;
+    font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pmb-sh-card {
+        animation: none !important;
+    }
+}
